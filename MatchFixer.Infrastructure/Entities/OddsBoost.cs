@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using MatchFixer.Common.Enums;
+using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 
 namespace MatchFixer.Infrastructure.Entities
@@ -28,6 +29,21 @@ namespace MatchFixer.Infrastructure.Entities
 		public int? MaxUsesPerUser { get; set; }      // optional, but must be ≥ 1 if set
 
 		public bool IsActive { get; set; } = true;
+
+		// ── Targeting: which part of the match this boost applies to ──
+		// Market = MatchResult + Pick = null  → the whole 1X2 (legacy behaviour).
+		public BettingMarket Market { get; set; } = BettingMarket.MatchResult;
+
+		[StringLength(10)]
+		public string? Selection { get; set; }   // "Over"/"Yes"/"1X"… for non-1X2 markets
+
+		public MatchPick? Pick { get; set; }      // Home/Away to scope MatchResult to one team
+
+		// SingleLeg = bump the matching leg; Accumulator = bump a multi slip's combined odds.
+		public BoostApplication Application { get; set; } = BoostApplication.SingleLeg;
+
+		// Set when this boost was created by an auto-promo rule (null for manual boosts).
+		public Guid? AutoPromoRuleId { get; set; }
 
 		[Required]
 		public Guid CreatedByUserId { get; set; }
