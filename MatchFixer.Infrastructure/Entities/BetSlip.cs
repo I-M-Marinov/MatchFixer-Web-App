@@ -38,6 +38,13 @@ namespace MatchFixer.Infrastructure.Entities
 		[Comment("The total win amount for the bet slip if successful")]
 		public decimal? WinAmount { get; set; }
 
+		[Comment("If an accumulator odds-boost applied to this multi, its id (for audit)")]
+		public Guid? AccumulatorOddsBoostId { get; set; }
+
+		[Precision(5, 2)]
+		[Comment("Boost added to the slip's combined odds at settlement when an accumulator boost applied")]
+		public decimal? AccumulatorBoostValue { get; set; }
+
 		[Comment("If set, this slip is a tournament bet funded by the tournament entry's play bankroll, not the real wallet")]
 		public Guid? TournamentEntryId { get; set; }
 
