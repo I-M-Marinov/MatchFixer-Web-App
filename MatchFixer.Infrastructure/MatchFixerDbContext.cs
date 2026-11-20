@@ -43,11 +43,32 @@ namespace MatchFixer.Infrastructure
 		public virtual DbSet<MatchOdds> MatchOdds { get; set; }
 		public virtual DbSet<BettingLimitSettings> BettingLimitSettings { get; set; }
 		public virtual DbSet<LeagueBetLimit> LeagueBetLimits { get; set; }
+		public virtual DbSet<AutoPromoRule> AutoPromoRules { get; set; }
+		public virtual DbSet<AutoPromoActivation> AutoPromoActivations { get; set; }
+		public virtual DbSet<AutoPromoSettings> AutoPromoSettings { get; set; }
 
 
 		protected override void OnModelCreating(ModelBuilder builder)
 		{
 			base.OnModelCreating(builder);
+
+			// A rule fires at most once per event (idempotency guard for the auto-promo engine).
+			builder.Entity<AutoPromoActivation>()
+				.HasIndex(a => new { a.RuleId, a.MatchEventId })
+				.IsUnique();
+
+			builder.Entity<AutoPromoActivation>()
+				.HasOne(a => a.Rule)
+				.WithMany(r => r.Activations)
+				.HasForeignKey(a => a.RuleId)
+				.OnDelete(DeleteBehavior.Cascade);
+
+			// Don't cascade from MatchEvent (avoids multiple cascade paths on SQL Server).
+			builder.Entity<AutoPromoActivation>()
+				.HasOne(a => a.MatchEvent)
+				.WithMany()
+				.HasForeignKey(a => a.MatchEventId)
+				.OnDelete(DeleteBehavior.Restrict);
 
 			builder.Entity<BetSlip>()
 				.HasOne(bs => bs.User)
