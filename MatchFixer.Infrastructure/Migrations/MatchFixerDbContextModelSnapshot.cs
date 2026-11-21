@@ -161,6 +161,180 @@ namespace MatchFixer.Infrastructure.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("MatchFixer.Infrastructure.Entities.AutoPromoActivation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ActivatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedOddsBoostId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MatchEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("StoppedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MatchEventId");
+
+                    b.HasIndex("RuleId", "MatchEventId")
+                        .IsUnique();
+
+                    b.ToTable("AutoPromoActivations");
+                });
+
+            modelBuilder.Entity("MatchFixer.Infrastructure.Entities.AutoPromoRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Application")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BoostDurationMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("BoostValue")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<string>("CompetitionName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("KickoffNotBeforeMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("KickoffWithinMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LeagueName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("LowActionMaxBets")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("LowActionMaxStake")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("LowActionWindowMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Market")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("MaxStakePerBet")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("MaxUsesPerUser")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("MinBetCount")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("MinTotalStake")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("Pick")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("RewardAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("RewardPerUserCap")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RewardType")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Selection")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int?>("StopAtBetCount")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("StopAtTotalStake")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("TeamId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AutoPromoRules");
+                });
+
+            modelBuilder.Entity("MatchFixer.Infrastructure.Entities.AutoPromoSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("SweepEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("SweepHorizonHours")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SweepIntervalMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AutoPromoSettings");
+                });
+
             modelBuilder.Entity("MatchFixer.Infrastructure.Entities.Bet", b =>
                 {
                     b.Property<Guid>("Id")
@@ -227,6 +401,15 @@ namespace MatchFixer.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasComment("Unique identifier for a BetSlip");
 
+                    b.Property<decimal?>("AccumulatorBoostValue")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)")
+                        .HasComment("Boost added to the slip's combined odds at settlement when an accumulator boost applied");
+
+                    b.Property<Guid?>("AccumulatorOddsBoostId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasComment("If an accumulator odds-boost applied to this multi, its id (for audit)");
+
                     b.Property<decimal>("Amount")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)")
@@ -264,6 +447,34 @@ namespace MatchFixer.Infrastructure.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("BetSlips");
+                });
+
+            modelBuilder.Entity("MatchFixer.Infrastructure.Entities.BettingLimitSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("BothTeamsToScoreEnabled")
+                        .HasColumnType("bit")
+                        .HasComment("Both Teams To Score market offered on the site");
+
+                    b.Property<bool>("DoubleChanceEnabled")
+                        .HasColumnType("bit")
+                        .HasComment("Double Chance market offered on the site");
+
+                    b.Property<bool>("OverUnderEnabled")
+                        .HasColumnType("bit")
+                        .HasComment("Over/Under goals market offered on the site");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BettingLimitSettings");
                 });
 
             modelBuilder.Entity("MatchFixer.Infrastructure.Entities.ChangeRequest", b =>
@@ -314,6 +525,77 @@ namespace MatchFixer.Infrastructure.Migrations
                     b.HasIndex("Status", "Type");
 
                     b.ToTable("ChangeRequests");
+                });
+
+            modelBuilder.Entity("MatchFixer.Infrastructure.Entities.LeagueBetLimit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("ExtraMaxStake1")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("ExtraMaxStake2")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("ExtraMaxStake3")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("ExtraMaxStake4")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("ExtraMaxStake5Plus")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("LeagueName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasComment("League or competition name, or __default__");
+
+                    b.Property<decimal?>("MaxStake1")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("MaxStake2")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("MaxStake3")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("MaxStake4")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("MaxStake5Plus")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("MaxWin")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)")
+                        .HasComment("Maximum potential return (stake x odds) for a slip");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LeagueName")
+                        .IsUnique();
+
+                    b.ToTable("LeagueBetLimits");
                 });
 
             modelBuilder.Entity("MatchFixer.Infrastructure.Entities.LiveMatchResult", b =>
@@ -457,105 +739,6 @@ namespace MatchFixer.Infrastructure.Migrations
                     b.ToTable("MatchEventLogs");
                 });
 
-            modelBuilder.Entity("MatchFixer.Infrastructure.Entities.BettingLimitSettings", b =>
-                {
-                    b.Property<int>("Id")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("BothTeamsToScoreEnabled")
-                        .HasColumnType("bit")
-                        .HasComment("Both Teams To Score market offered on the site");
-
-                    b.Property<bool>("DoubleChanceEnabled")
-                        .HasColumnType("bit")
-                        .HasComment("Double Chance market offered on the site");
-
-                    b.Property<bool>("OverUnderEnabled")
-                        .HasColumnType("bit")
-                        .HasComment("Over/Under goals market offered on the site");
-
-                    b.Property<DateTime?>("UpdatedAtUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<Guid?>("UpdatedByUserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("BettingLimitSettings");
-                });
-
-            modelBuilder.Entity("MatchFixer.Infrastructure.Entities.LeagueBetLimit", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal?>("ExtraMaxStake1")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<decimal?>("ExtraMaxStake2")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<decimal?>("ExtraMaxStake3")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<decimal?>("ExtraMaxStake4")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<decimal?>("ExtraMaxStake5Plus")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<string>("LeagueName")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)")
-                        .HasComment("League or competition name, or __default__");
-
-                    b.Property<decimal?>("MaxStake1")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<decimal?>("MaxStake2")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<decimal?>("MaxStake3")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<decimal?>("MaxStake4")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<decimal?>("MaxStake5Plus")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<decimal?>("MaxWin")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)")
-                        .HasComment("Maximum potential return (stake x odds) for a slip");
-
-                    b.Property<DateTime?>("UpdatedAtUtc")
-                        .HasColumnType("datetime2");
-
-                    b.Property<Guid?>("UpdatedByUserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("LeagueName")
-                        .IsUnique();
-
-                    b.ToTable("LeagueBetLimits");
-                });
-
             modelBuilder.Entity("MatchFixer.Infrastructure.Entities.MatchOdds", b =>
                 {
                     b.Property<Guid>("Id")
@@ -642,6 +825,12 @@ namespace MatchFixer.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("Application")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("AutoPromoRuleId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("BoostValue")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
@@ -654,6 +843,9 @@ namespace MatchFixer.Infrastructure.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<int>("Market")
+                        .HasColumnType("int");
 
                     b.Property<Guid>("MatchEventId")
                         .HasColumnType("uniqueidentifier");
@@ -668,6 +860,13 @@ namespace MatchFixer.Infrastructure.Migrations
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("Pick")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Selection")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
 
                     b.Property<DateTime>("StartUtc")
                         .HasColumnType("datetime2");
@@ -1524,6 +1723,25 @@ namespace MatchFixer.Infrastructure.Migrations
                     b.Navigation("ProfilePicture");
                 });
 
+            modelBuilder.Entity("MatchFixer.Infrastructure.Entities.AutoPromoActivation", b =>
+                {
+                    b.HasOne("MatchFixer.Infrastructure.Entities.MatchEvent", "MatchEvent")
+                        .WithMany()
+                        .HasForeignKey("MatchEventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MatchFixer.Infrastructure.Entities.AutoPromoRule", "Rule")
+                        .WithMany("Activations")
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MatchEvent");
+
+                    b.Navigation("Rule");
+                });
+
             modelBuilder.Entity("MatchFixer.Infrastructure.Entities.Bet", b =>
                 {
                     b.HasOne("MatchFixer.Infrastructure.Entities.BetSlip", "BetSlip")
@@ -1906,6 +2124,11 @@ namespace MatchFixer.Infrastructure.Migrations
                     b.Navigation("FavoriteTeams");
 
                     b.Navigation("UserTrophies");
+                });
+
+            modelBuilder.Entity("MatchFixer.Infrastructure.Entities.AutoPromoRule", b =>
+                {
+                    b.Navigation("Activations");
                 });
 
             modelBuilder.Entity("MatchFixer.Infrastructure.Entities.BetSlip", b =>
