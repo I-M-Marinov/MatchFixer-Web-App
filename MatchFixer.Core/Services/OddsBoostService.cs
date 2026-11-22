@@ -31,9 +31,13 @@ namespace MatchFixer.Core.Services
 		{
 			var now = DateTime.UtcNow;
 
+			// Only Match-Result single-leg boosts affect the 1X2 price. Market-targeted
+			// (Over/Under, BTTS, Double Chance) and accumulator boosts are applied elsewhere.
 			var boost = await _dbContext.OddsBoosts
 				.AsNoTracking()
-				.Where(b => b.MatchEventId == matchEventId && b.StartUtc <= now && b.EndUtc > now)
+				.Where(b => b.MatchEventId == matchEventId && b.StartUtc <= now && b.EndUtc > now
+						 && b.Market == BettingMarket.MatchResult
+						 && b.Application == BoostApplication.SingleLeg)
 				.OrderByDescending(b => b.BoostValue)
 				.ThenBy(b => b.StartUtc)
 				.FirstOrDefaultAsync(ct);
@@ -41,9 +45,13 @@ namespace MatchFixer.Core.Services
 			if (boost is null)
 				return (baseHome, baseDraw, baseAway, null);
 
-			decimal? home = Math.Round((decimal)baseHome + boost.BoostValue, 2, MidpointRounding.AwayFromZero);
-			decimal? draw = Math.Round((decimal)baseDraw + boost.BoostValue, 2, MidpointRounding.AwayFromZero);
-			decimal? away = Math.Round((decimal)baseAway + boost.BoostValue, 2, MidpointRounding.AwayFromZero);
+			// A null Pick boosts the whole 1X2; a set Pick boosts only that one team's price.
+			decimal? home = (boost.Pick is null || boost.Pick == MatchPick.Home)
+				? Math.Round((decimal)baseHome + boost.BoostValue, 2, MidpointRounding.AwayFromZero) : baseHome;
+			decimal? draw = (boost.Pick is null || boost.Pick == MatchPick.Draw)
+				? Math.Round((decimal)baseDraw + boost.BoostValue, 2, MidpointRounding.AwayFromZero) : baseDraw;
+			decimal? away = (boost.Pick is null || boost.Pick == MatchPick.Away)
+				? Math.Round((decimal)baseAway + boost.BoostValue, 2, MidpointRounding.AwayFromZero) : baseAway;
 
 			return (home, draw, away, boost);
 		}
@@ -57,17 +65,26 @@ namespace MatchFixer.Core.Services
 			decimal? maxStakePerBet = null,
 			int? maxUsesPerUser = null,
 			string? note = null,
+			BettingMarket market = BettingMarket.MatchResult,
+			string? selection = null,
+			MatchPick? pick = null,
+			BoostApplication application = BoostApplication.SingleLeg,
+			Guid? autoPromoRuleId = null,
 			CancellationToken ct = default)
 		{
 
-			var user = await _userContextService.GetCurrentUserAsync();
-
-			var start = startLocal.HasValue
-				? _timezoneService.ConvertFromUserTimeToUtc(
-					startLocal.Value,
-					user.TimeZone
-				)
-				: DateTime.UtcNow;
+			// Only resolve the current user when a local start time needs converting.
+			// This keeps the method usable from background work (auto-promo sweep), which has no HTTP user.
+			DateTime start;
+			if (startLocal.HasValue)
+			{
+				var user = await _userContextService.GetCurrentUserAsync();
+				start = _timezoneService.ConvertFromUserTimeToUtc(startLocal.Value, user.TimeZone);
+			}
+			else
+			{
+				start = DateTime.UtcNow;
+			}
 
 			var end = start.Add(duration);
 
@@ -107,6 +124,11 @@ namespace MatchFixer.Core.Services
 				MaxStakePerBet = maxStakePerBet,
 				MaxUsesPerUser = maxUsesPerUser,
 				IsActive = true,
+				Market = market,
+				Selection = selection,
+				Pick = pick,
+				Application = application,
+				AutoPromoRuleId = autoPromoRuleId,
 				CreatedByUserId = createdByUserId,
 				Note = note
 			};
@@ -119,7 +141,12 @@ namespace MatchFixer.Core.Services
 			var effAway = Math.Round((match.AwayOdds ?? 0m) + boostValue, 2, MidpointRounding.AwayFromZero);
 
 			var now = DateTime.UtcNow;
-			if (boost.IsActive && start <= now && end > now)
+
+			// Only single-leg Match-Result boosts change the displayed 1X2 odds; market-selection
+			// and accumulator boosts must not push a boosted-odds update to the cards.
+			var pushes1x2 = market == BettingMarket.MatchResult && application == BoostApplication.SingleLeg;
+
+			if (pushes1x2 && boost.IsActive && start <= now && end > now)
 			{
 				await _notifier.BroadcastBoostStartedAsync(new BoostRealtimeMessage
 				{
@@ -142,7 +169,7 @@ namespace MatchFixer.Core.Services
 			}
 
 
-			if (start <= now && end > now)
+			if (pushes1x2 && start <= now && end > now)
 			{
 				await _notifier.NotifyBoostStartedAsync(
 					matchEventId,

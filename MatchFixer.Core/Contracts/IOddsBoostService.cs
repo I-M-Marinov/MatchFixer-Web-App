@@ -1,4 +1,5 @@
-﻿using MatchFixer.Infrastructure.Entities;
+﻿using MatchFixer.Common.Enums;
+using MatchFixer.Infrastructure.Entities;
 
 namespace MatchFixer.Core.Contracts
 {
@@ -17,6 +18,11 @@ namespace MatchFixer.Core.Contracts
 			decimal? maxStakePerBet = null,
 			int? maxUsesPerUser = null,
 			string? note = null,
+			BettingMarket market = BettingMarket.MatchResult,
+			string? selection = null,
+			MatchPick? pick = null,
+			BoostApplication application = BoostApplication.SingleLeg,
+			Guid? autoPromoRuleId = null,
 			CancellationToken ct = default);
 
 		Task<OddsBoost?> StopOddsBoostAsync(Guid oddsBoostId, Guid stoppedByUserId, CancellationToken ct = default);
