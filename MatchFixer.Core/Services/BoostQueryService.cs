@@ -31,7 +31,9 @@ namespace MatchFixer.Core.Services
 
 			var baseQ = _db.OddsBoosts
 				.AsNoTracking()
-				.Where(b => b.IsActive && b.StartUtc <= nowUtc && b.EndUtc >= nowUtc && ids.Contains(b.MatchEventId));
+				.Where(b => b.IsActive && b.StartUtc <= nowUtc && b.EndUtc >= nowUtc && ids.Contains(b.MatchEventId)
+						 && b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+						 && b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg);
 
 
 			var boostsForIds = await baseQ.ToListAsync();
@@ -104,7 +106,9 @@ namespace MatchFixer.Core.Services
 
 			var baseQ = _db.OddsBoosts
 				.AsNoTracking()
-				.Where(b => b.IsActive && b.StartUtc <= nowUtc && b.EndUtc >= nowUtc);
+				.Where(b => b.IsActive && b.StartUtc <= nowUtc && b.EndUtc >= nowUtc
+						 && b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+						 && b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg);
 
 			var active = await baseQ.ToListAsync();
 
