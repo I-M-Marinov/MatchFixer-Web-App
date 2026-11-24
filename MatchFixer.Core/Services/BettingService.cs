@@ -29,6 +29,7 @@ public class BettingService : IBettingService
 	private readonly IEmailQueueService _emailQueue;
 	private readonly IBettingEligibilityService _eligibility;
 	private readonly IBettingLimitsService _limits;
+	private readonly IAutoPromoService _autoPromo;
 
 
 	public BettingService(MatchFixerDbContext dbContext,
@@ -41,7 +42,8 @@ public class BettingService : IBettingService
 		IEmailSender emailSender,
 		IEmailQueueService emailQueue,
 		IBettingEligibilityService eligibility,
-		IBettingLimitsService limits
+		IBettingLimitsService limits,
+		IAutoPromoService autoPromo
 		)
 	{
 		_dbContext = dbContext;
@@ -55,6 +57,7 @@ public class BettingService : IBettingService
 		_emailQueue = emailQueue;
 		_eligibility = eligibility;
 		_limits = limits;
+		_autoPromo = autoPromo;
 	}
 
 	public async Task<(string Message, bool IsSuccess)> PlaceBetAsync(Guid userId, BetSlipDto betSlipDto, string profileUrl, CancellationToken ct = default)
@@ -178,6 +181,41 @@ public class BettingService : IBettingService
 				if (marketOdds == null)
 					return ("This market is not available for this match.", false);
 
+				// Apply an active single-leg boost that targets this exact market selection.
+				var nowM = DateTime.UtcNow;
+				var marketBoost = await _dbContext.OddsBoosts
+					.AsNoTracking()
+					.Where(b => b.MatchEventId == matchEvent.Id && b.StartUtc <= nowM && b.EndUtc > nowM
+							 && b.Application == BoostApplication.SingleLeg
+							 && b.Market == betDto.Market
+							 && (b.Selection == null || b.Selection == selection))
+					.OrderByDescending(b => b.BoostValue)
+					.ThenBy(b => b.StartUtc)
+					.FirstOrDefaultAsync(ct);
+
+				var legOdds = marketOdds.Odds;
+				Guid? legBoostId = null;
+
+				if (marketBoost != null)
+				{
+					if (marketBoost.MaxStakePerBet.HasValue && betSlipDto.Amount > marketBoost.MaxStakePerBet.Value)
+						return (MaxStakePerBetIs(marketBoost.MaxStakePerBet.Value), false);
+
+					if (marketBoost.MaxUsesPerUser.HasValue)
+					{
+						var usedM = await _dbContext.Bets
+							.CountAsync(x => x.BetSlip.UserId == userId &&
+											 x.MatchEventId == matchEvent.Id &&
+											 x.OddsBoostId == marketBoost.Id, ct);
+
+						if (usedM >= marketBoost.MaxUsesPerUser.Value)
+							return (BoostAlreadyUsedMaximumTimesForEvent, false);
+					}
+
+					legOdds = Math.Round(marketOdds.Odds + marketBoost.BoostValue, 2, MidpointRounding.AwayFromZero);
+					legBoostId = marketBoost.Id;
+				}
+
 				betSlip.Bets.Add(new Bet
 				{
 					Id = Guid.NewGuid(),
@@ -187,7 +225,8 @@ public class BettingService : IBettingService
 					Selection = selection,
 					Line = marketOdds.Line,
 					Pick = default, // not used for extra markets
-					Odds = marketOdds.Odds,
+					Odds = legOdds,
+					OddsBoostId = legBoostId,
 					BetTime = DateTime.UtcNow
 				});
 
@@ -254,6 +293,40 @@ public class BettingService : IBettingService
 
 		}
 
+		// Accumulator boost: on a multi (2+ legs), an active accumulator boost GROWS the matching
+		// leg's odds (e.g. 1.35 → 1.60). Settlement then uses the natural product of the legs.
+		if (betSlip.Bets.Count >= 2)
+		{
+			var nowA = DateTime.UtcNow;
+			var slipEventIds = betSlip.Bets.Select(b => b.MatchEventId).Distinct().ToList();
+
+			var accaBoosts = await _dbContext.OddsBoosts
+				.AsNoTracking()
+				.Where(b => slipEventIds.Contains(b.MatchEventId)
+						 && b.StartUtc <= nowA && b.EndUtc > nowA
+						 && b.Application == BoostApplication.Accumulator)
+				.OrderByDescending(b => b.BoostValue)
+				.ToListAsync(ct);
+
+			foreach (var b in accaBoosts)
+			{
+				// The best unboosted leg that this boost targets.
+				var leg = betSlip.Bets.FirstOrDefault(l =>
+					l.OddsBoostId == null &&
+					l.MatchEventId == b.MatchEventId &&
+					l.Market == b.Market &&
+					(b.Selection == null || b.Selection == l.Selection) &&
+					(b.Pick == null || (b.Market == BettingMarket.MatchResult && b.Pick == l.Pick)));
+
+				if (leg != null)
+				{
+					leg.Odds = Math.Round(leg.Odds + b.BoostValue, 2, MidpointRounding.AwayFromZero);
+					leg.OddsBoostId = b.Id;
+					betSlip.AccumulatorOddsBoostId ??= b.Id; // audit only
+				}
+			}
+		}
+
 		// Stake / win limits (admin Limits page): league x legs, averaged across the slip's leagues
 		var slipOdds = betSlip.Bets.Aggregate(1m, (acc, b) => acc * b.Odds);
 		var limits = await _limits.GetSlipLimitsAsync(
@@ -275,6 +348,11 @@ public class BettingService : IBettingService
 		await _dbContext.SaveChangesAsync();
 
 		await PublishBetMixForEventsAsync(affectedEventIds, ct);
+
+		// Reactively evaluate auto-promo rules for each event this slip touched.
+		// EvaluateEventAsync is fully guarded, so it can never break bet placement.
+		foreach (var promoEventId in affectedEventIds.Distinct())
+			await _autoPromo.EvaluateEventAsync(promoEventId, ct);
 
 		// await _trophyService.EvaluateTrophiesAsync(userId);
 
@@ -581,6 +659,7 @@ public class BettingService : IBettingService
 		// ALL WON → WON SLIP
 		if (!anyLost && !anyPending)
 		{
+			// Any accumulator boost is already baked into the winning legs' odds.
 			var winnings = Math.Round(betSlip.Amount * totalOdds, 2);
 
 			betSlip.IsSettled = true;
