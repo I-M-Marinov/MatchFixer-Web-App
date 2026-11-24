@@ -118,7 +118,8 @@ builder.Services.AddScoped<IAdminTrophyService, AdminTrophyService>();					// Ad
 builder.Services.AddHttpClient<WikipediaService>();                             // Add the Wikipedia Service ( HTTP Client ) 
 builder.Services.AddScoped<IWikipediaService, WikipediaService>();              // Add the Wikipedia Service 
 builder.Services.AddHostedService<UserCleanupService>();                        // Add User Cleanup Service ( background service ) 
-builder.Services.AddHostedService<ExpiredBoostCleanupService>();                // Add the Expired Boosts Cleanup Service ( background service ) 
+builder.Services.AddHostedService<ExpiredBoostCleanupService>();                // Add the Expired Boosts Cleanup Service ( background service )
+builder.Services.AddHostedService<AutoPromoSweepService>();                     // Sweeps upcoming events so time/low-action promo rules fire without betting
 builder.Services.AddHostedService<BirthdayEmailService>();						// Add User Birthday Email Service ( background service that runs once a day ! ) 
 builder.Services.AddScoped<ITimezoneService, TimezoneService>();				// Add the Timezone Service ( NodaTime )
 builder.Services.AddHttpContextAccessor();                                      // Add HTTP Context Accessor
@@ -146,7 +147,8 @@ builder.Services.AddScoped<ILogoQuizService, LogoQuizService>();                
 builder.Services.AddScoped<IMatchFixScoreService, MatchFixScoreService>();		// Add the MatchFix Score Service 
 builder.Services.AddScoped<IBettingEligibilityService, BettingEligibilityService>(); // Add the Betting Eligibility Service
 builder.Services.AddScoped<IBettingLimitsService, BettingLimitsService>();           // Betting limits (admin Limits page)
-builder.Services.AddScoped<IBettingService, BettingService>();                  // Add the Betting Service 
+builder.Services.AddScoped<IAutoPromoService, AutoPromoService>();                   // Auto-promo engine (admin Promos page)
+builder.Services.AddScoped<IBettingService, BettingService>();                  // Add the Betting Service
 builder.Services.AddScoped<ILiveMatchResultService, LiveMatchResultService>();  // Add the Live Match Result Service 
 builder.Services.AddScoped<IAutoScoringService, AutoScoringService>();     // Add the Auto Scoring Service ( API-driven result settlement )
 builder.Services.AddScoped<ITournamentService, TournamentService>();            // Add the Tournament Service
