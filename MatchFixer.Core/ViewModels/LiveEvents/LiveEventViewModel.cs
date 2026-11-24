@@ -25,6 +25,12 @@ namespace MatchFixer.Core.ViewModels.LiveEvents
 		public OddsBoost? ActiveBoost { get; set; }
 		public DateTime? BoostEndUtc { get; set; }  // passing the end time of the odds boost for countdown timer
 
+		// Active accumulator (multi-only) boost: marks the card; single-match odds stay base
+		// because the boost only applies to the combined odds of a 2+ leg slip.
+		public decimal? MultiBoostValue { get; set; }
+		public DateTime? MultiBoostEndUtc { get; set; }
+		public bool HasMultiBoost => MultiBoostValue.HasValue;
+
 		public string? HomeTeamLogoUrl { get; set; } // API
 		public string? AwayTeamLogoUrl { get; set; } // API
 		public string? HomeTeamLocalLogoUrl { get; set; } // LOCAL

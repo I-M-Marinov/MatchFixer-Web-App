@@ -88,6 +88,20 @@ namespace MatchFixer.Core.Services
 			var result = new List<LiveEventViewModel>();
 			var marketSwitches = await _limits.GetMarketSwitchesAsync();
 
+			// Active Match-Result accumulator (multi-only) boosts for these events. These light up
+			// the normal boost look on the card (with a "Multi" badge), while single-bet pricing
+			// stays at base because GetEffectiveOddsAsync excludes accumulator boosts.
+			var boardEventIds = events.Select(e => e.Id).ToList();
+			var multiBoosts = (await _dbContext.OddsBoosts
+					.AsNoTracking()
+					.Where(b => boardEventIds.Contains(b.MatchEventId)
+							 && b.IsActive && b.StartUtc <= now && b.EndUtc > now
+							 && b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+							 && b.Application == MatchFixer.Common.Enums.BoostApplication.Accumulator)
+					.ToListAsync())
+				.GroupBy(b => b.MatchEventId)
+				.ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.BoostValue).First());
+
 			var favoriteTeamIds = (await _dbContext.UserFavoriteTeams
 					.Where(x => x.UserId == user.Id)
 					.Select(x => x.TeamId)
@@ -107,6 +121,10 @@ namespace MatchFixer.Core.Services
 			{
 				var (effHome, effDraw, effAway, boost) = await _oddsBoostService
 					.GetEffectiveOddsAsync(e.Id, e.HomeOdds, e.DrawOdds, e.AwayOdds);
+
+				// Active accumulator boost (multi-only): the single-match odds stay at BASE — a single
+				// bet is NOT boosted, it only applies inside a 2+ leg accumulator. We only flag the card.
+				var multiBoost = multiBoosts.TryGetValue(e.Id, out var mboost) ? mboost : null;
 
 				bool isInternational = false;
 				bool isEuropean = false;
@@ -145,7 +163,9 @@ namespace MatchFixer.Core.Services
 					EffectiveDrawOdds = effDraw,
 					EffectiveAwayWinOdds = effAway,
 					ActiveBoost = boost,
-					BoostEndUtc = boost?.EndUtc,  
+					BoostEndUtc = boost?.EndUtc,
+					MultiBoostValue = multiBoost?.BoostValue,
+					MultiBoostEndUtc = multiBoost?.EndUtc,
 					HomeTeamLogoUrl = e.HomeTeam.LogoUrl,
 					AwayTeamLogoUrl = e.AwayTeam.LogoUrl,
 					HomeTeamLocalLogoUrl = e.HomeTeam.LocalLogoUrl,
@@ -220,9 +240,12 @@ namespace MatchFixer.Core.Services
 			{
 				var now = DateTime.UtcNow;
 
-				// pick the currently active boost, if any
+				// pick the currently active single-leg Match-Result boost, if any
+				// (accumulator / market-targeted boosts never change the displayed 1X2 odds)
 				var activeBoostEntity = e.OddsBoosts
-					.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now)
+					.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now
+						&& b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+						&& b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg)
 					.FirstOrDefault();
 
 				var favoriteTeams = new List<string>();
@@ -533,11 +556,14 @@ namespace MatchFixer.Core.Services
 
 			await _dbContext.SaveChangesAsync();
 
-			// Look up any active boost so the client knows the boost is still live
+			// Look up any active SINGLE-LEG Match-Result boost so the client knows the boost is still
+			// live. Accumulator (multi-only) boosts never change the single-match 1X2 odds.
 			var now = DateTime.UtcNow;
 			var activeBoost = await _dbContext.OddsBoosts
 				.AsNoTracking()
-				.Where(b => b.MatchEventId == matchEventId && b.IsActive && b.StartUtc <= now && b.EndUtc >= now)
+				.Where(b => b.MatchEventId == matchEventId && b.IsActive && b.StartUtc <= now && b.EndUtc >= now
+						 && b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+						 && b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg)
 				.OrderByDescending(b => b.StartUtc)
 				.FirstOrDefaultAsync();
 
@@ -863,7 +889,9 @@ namespace MatchFixer.Core.Services
 			var now = DateTime.UtcNow;
 			var activeBoost = await _dbContext.OddsBoosts
 				.AsNoTracking()
-				.Where(b => b.MatchEventId == match.Id && b.IsActive && b.StartUtc <= now && b.EndUtc >= now)
+				.Where(b => b.MatchEventId == match.Id && b.IsActive && b.StartUtc <= now && b.EndUtc >= now
+						 && b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+						 && b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg)
 				.OrderByDescending(b => b.StartUtc)
 				.FirstOrDefaultAsync();
 
@@ -973,20 +1001,29 @@ namespace MatchFixer.Core.Services
 					DrawOdds = me.DrawOdds,
 					AwayOdds = me.AwayOdds,
 
-					// Look up any active boost for this match
-					HasActiveBoost = me.OddsBoosts.Any(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now),
+					// Only single-leg Match-Result boosts change the displayed 1X2 odds.
+					// Accumulator (multi-only) and market-targeted boosts must NOT be added here.
+					HasActiveBoost = me.OddsBoosts.Any(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now
+						&& b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+						&& b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg),
 					EffectiveHomeOdds = me.HomeOdds + me.OddsBoosts
-						.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now)
+						.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now
+							&& b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+							&& b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg)
 						.OrderByDescending(b => b.BoostValue)
 						.Select(b => b.BoostValue)
 						.FirstOrDefault(),
 					EffectiveDrawOdds = me.DrawOdds + me.OddsBoosts
-						.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now)
+						.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now
+							&& b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+							&& b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg)
 						.OrderByDescending(b => b.BoostValue)
 						.Select(b => b.BoostValue)
 						.FirstOrDefault(),
 					EffectiveAwayOdds = me.AwayOdds + me.OddsBoosts
-						.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now)
+						.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now
+							&& b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+							&& b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg)
 						.OrderByDescending(b => b.BoostValue)
 						.Select(b => b.BoostValue)
 						.FirstOrDefault(),
