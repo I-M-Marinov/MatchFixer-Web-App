@@ -1,0 +1,485 @@
+@using System.Globalization
+@using MatchFixer.Common.Enums
+@using MatchFixer.Infrastructure.Entities
+@using MatchFixer_Web_App.Areas.Admin.ViewModels.Promos
+@model AutoPromoPageViewModel
+@{
+	Layout = "/Areas/Admin/Views/Shared/_Layout.Admin.cshtml";
+	ViewData["Title"] = "Auto Promos";
+
+	string Money(decimal? v) => v?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+	string Num(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "";
+
+	string Summary(AutoPromoRule r)
+	{
+		var parts = new List<string>();
+		if (r.MinTotalStake.HasValue) parts.Add($"stake ≥ €{r.MinTotalStake}");
+		if (r.MinBetCount.HasValue) parts.Add($"bets ≥ {r.MinBetCount}");
+		if (r.LowActionMaxBets.HasValue) parts.Add($"≤ {r.LowActionMaxBets} bets");
+		if (r.LowActionMaxStake.HasValue) parts.Add($"≤ €{r.LowActionMaxStake}");
+		if (r.LowActionWindowMinutes.HasValue) parts.Add($"within {r.LowActionWindowMinutes}m of KO");
+		if (r.KickoffWithinMinutes.HasValue) parts.Add($"≤ {r.KickoffWithinMinutes}m to KO");
+		if (r.KickoffNotBeforeMinutes.HasValue) parts.Add($"≥ {r.KickoffNotBeforeMinutes}m to KO");
+		return parts.Count == 0 ? "—" : string.Join(" · ", parts);
+	}
+
+	string Action(AutoPromoRule r)
+	{
+		if (r.Kind != PromoKind.MatchOddsBoost) return "User reward (Phase 2)";
+		var target = r.Market == BettingMarket.MatchResult
+			? (r.Pick.HasValue ? r.Pick.Value.ToString() : "1X2")
+			: $"{r.Market}/{r.Selection}";
+		var app = r.Application == BoostApplication.Accumulator ? " · multi" : "";
+		return $"+{r.BoostValue} on {target}{app}";
+	}
+}
+
+<link rel="stylesheet" href="~/css/admin/admin-limits.css" asp-append-version="true" />
+<div class="background-profile"></div>
+
+<div class="limits-page">
+
+	@if (TempData["PromoOk"] is string ok)
+	{
+		<div class="alert alert-success text-center">@ok</div>
+	}
+	@if (TempData["PromoError"] is string err)
+	{
+		<div class="alert alert-danger text-center">@err</div>
+	}
+
+	@{
+		var sweepActive = Context.Request.Query["tab"].ToString() == "sweep";
+		var editing = Model.NewRule.Id != Guid.Empty;
+	}
+
+	<ul class="nav nav-tabs promo-tabs mb-3" role="tablist">
+		<li class="nav-item">
+			<button class="nav-link @(sweepActive ? "" : "active")" data-bs-toggle="tab" data-bs-target="#rulesTab" type="button">
+				<i class="bi bi-list-check me-1"></i> Rules
+			</button>
+		</li>
+		<li class="nav-item">
+			<button class="nav-link @(sweepActive ? "active" : "")" data-bs-toggle="tab" data-bs-target="#sweepTab" type="button">
+				<i class="bi bi-gear me-1"></i> Sweep settings
+			</button>
+		</li>
+	</ul>
+
+	<div class="tab-content">
+	<div class="tab-pane fade @(sweepActive ? "" : "show active")" id="rulesTab" role="tabpanel">
+
+	@* ───────────── CREATE / EDIT RULE ───────────── *@
+	<section class="limits-panel">
+		<div class="limits-panel-header">
+			<h5><i class="bi bi-magic me-2"></i>@(editing ? "Edit rule" : "New auto-promo rule")</h5>
+			@if (editing)
+			{
+				<a asp-route="AdminPromos" class="btn btn-sm btn-outline-light">Cancel edit</a>
+			}
+		</div>
+		<p class="limits-note">
+			A rule auto-activates its promo on an event the moment its thresholds are met
+			(evaluated as bets are placed). Leave a field blank to ignore that condition.
+		</p>
+
+		<form asp-controller="AutoPromo" asp-action="Save" method="post" class="promo-form">
+			@Html.AntiForgeryToken()
+			<input asp-for="NewRule.Id" type="hidden" />
+
+			<div class="promo-grid">
+				<label>Name
+					<input asp-for="NewRule.Name" class="form-control form-control-sm" required />
+				</label>
+				<label class="promo-check">
+					<input asp-for="NewRule.IsEnabled" class="form-check-input" /> Enabled
+				</label>
+			</div>
+
+			<div class="promo-section-title">Scope <span>(blank = all)</span></div>
+			<div class="promo-grid">
+				<label>League
+					<select asp-for="NewRule.LeagueName" class="form-control form-control-sm">
+						<option value="">Any</option>
+						@foreach (var l in Model.AvailableLeagues)
+						{
+							<option value="@l">@l</option>
+						}
+					</select>
+				</label>
+				<label>Competition
+					<select asp-for="NewRule.CompetitionName" class="form-control form-control-sm">
+						<option value="">Any</option>
+						@foreach (var c in Model.AvailableCompetitions)
+						{
+							<option value="@c">@c</option>
+						}
+					</select>
+				</label>
+				<label>Team
+					<select asp-for="NewRule.TeamId" class="form-control form-control-sm">
+						<option value="">Any</option>
+						@foreach (var t in Model.Teams)
+						{
+							<option value="@t.Id">@t.Name</option>
+						}
+					</select>
+				</label>
+			</div>
+
+			<div class="promo-section-title">Triggers <span>(every condition you set must hold — ordered broad → specific)</span></div>
+
+			<div class="promo-trigger-group">
+				<div class="promo-trigger-head">1 · Time to kickoff <span>— broadest: a pure clock gate, any event qualifies on time alone</span></div>
+				<div class="promo-grid">
+					<label>Fire when ≤ this many min to KO
+						<input asp-for="NewRule.KickoffWithinMinutes" type="number" min="0" class="form-control form-control-sm" />
+					</label>
+					<label>…but not before this many min to KO
+						<input asp-for="NewRule.KickoffNotBeforeMinutes" type="number" min="0" class="form-control form-control-sm" />
+					</label>
+				</div>
+			</div>
+
+			<div class="promo-trigger-group">
+				<div class="promo-trigger-head">2 · Betting volume <span>— needs the event to have taken a certain amount of action</span></div>
+				<div class="promo-grid">
+					<label>Min total stake €
+						<input asp-for="NewRule.MinTotalStake" type="number" step="0.01" min="0" class="form-control form-control-sm" />
+					</label>
+					<label>Min bet count
+						<input asp-for="NewRule.MinBetCount" type="number" min="0" class="form-control form-control-sm" />
+					</label>
+				</div>
+			</div>
+
+			<div class="promo-trigger-group">
+				<div class="promo-trigger-head">3 · Low action <span>— most specific: little action AND inside a window before kickoff</span></div>
+				<div class="promo-grid">
+					<label>Max bets so far
+						<input asp-for="NewRule.LowActionMaxBets" type="number" min="0" class="form-control form-control-sm" />
+					</label>
+					<label>Max stake so far €
+						<input asp-for="NewRule.LowActionMaxStake" type="number" step="0.01" min="0" class="form-control form-control-sm" />
+					</label>
+					<label>Only within this many min to KO
+						<input asp-for="NewRule.LowActionWindowMinutes" type="number" min="0" class="form-control form-control-sm" />
+					</label>
+				</div>
+			</div>
+
+			<div class="promo-section-title">Action</div>
+			<div class="promo-grid">
+				<label>Kind
+					<select asp-for="NewRule.Kind" id="promoKind" class="form-control form-control-sm">
+						<option value="@PromoKind.MatchOddsBoost">Match odds boost</option>
+						<option value="@PromoKind.UserReward">User reward (Phase 2)</option>
+					</select>
+				</label>
+				<label data-boost-field>Boost value (+odds)
+					<input asp-for="NewRule.BoostValue" type="number" step="0.01" min="0.01" max="9.99" class="form-control form-control-sm" />
+				</label>
+				<label data-boost-field>Market
+					<select asp-for="NewRule.Market" id="promoMarket" class="form-control form-control-sm">
+						@foreach (BettingMarket m in Enum.GetValues(typeof(BettingMarket)))
+						{
+							<option value="@m">@m</option>
+						}
+					</select>
+				</label>
+				<label data-boost-field id="selWrap">Selection
+					<select name="NewRule.Selection" id="promoSelection" data-current="@Model.NewRule.Selection"
+					        class="form-control form-control-sm"></select>
+				</label>
+				<label data-boost-field id="pickWrap">Team pick
+					<select asp-for="NewRule.Pick" class="form-control form-control-sm">
+						<option value="">Whole 1X2</option>
+						<option value="@MatchPick.Home">Home only</option>
+						<option value="@MatchPick.Draw">Draw only</option>
+						<option value="@MatchPick.Away">Away only</option>
+					</select>
+				</label>
+				<label data-boost-field>Applies to
+					<select asp-for="NewRule.Application" class="form-control form-control-sm">
+						<option value="@BoostApplication.SingleLeg">Single leg</option>
+						<option value="@BoostApplication.Accumulator">Accumulator (multi)</option>
+					</select>
+				</label>
+				<label data-boost-field>Boost duration (min)
+					<input asp-for="NewRule.BoostDurationMinutes" type="number" min="1" class="form-control form-control-sm" placeholder="until kickoff" />
+				</label>
+				<label data-boost-field>Max stake per bet €
+					<input asp-for="NewRule.MaxStakePerBet" type="number" step="0.01" min="0" class="form-control form-control-sm" />
+				</label>
+				<label data-boost-field>Max uses per user
+					<input asp-for="NewRule.MaxUsesPerUser" type="number" min="1" class="form-control form-control-sm" />
+				</label>
+			</div>
+
+			<div class="promo-section-title" data-boost-field>Auto-stop <span>(pull the boost back once the event's amounts cross a threshold)</span></div>
+			<div class="promo-grid" data-boost-field>
+				<label>Stop when total stake ≥ €
+					<input asp-for="NewRule.StopAtTotalStake" type="number" step="0.01" min="0" class="form-control form-control-sm" />
+				</label>
+				<label>Stop when bet count ≥
+					<input asp-for="NewRule.StopAtBetCount" type="number" min="1" class="form-control form-control-sm" />
+				</label>
+			</div>
+
+			<div class="text-center mt-3">
+				<button type="submit" class="btn btn-success px-4">
+					<i class="bi @(editing ? "bi-save" : "bi-plus-circle") me-1"></i> @(editing ? "Save changes" : "Add rule")
+				</button>
+			</div>
+		</form>
+	</section>
+
+	@* ───────────── EXISTING RULES ───────────── *@
+	<section class="limits-panel">
+		<div class="limits-panel-header">
+			<h5><i class="bi bi-list-check me-2"></i>Rules</h5>
+		</div>
+
+		@if (Model.Rules.Count == 0)
+		{
+			<p class="limits-note text-center mb-0">No rules yet.</p>
+		}
+		else
+		{
+			<div class="table-responsive">
+				<table class="table table-sm promo-table align-middle">
+					<thead>
+						<tr>
+							<th>Name</th>
+							<th>Scope</th>
+							<th>Triggers</th>
+							<th>Action</th>
+							<th class="text-center">On</th>
+							<th></th>
+						</tr>
+					</thead>
+					<tbody>
+						@foreach (var r in Model.Rules)
+						{
+							var teamName = r.TeamId.HasValue
+								? Model.Teams.FirstOrDefault(t => t.Id == r.TeamId.Value)?.Name
+								: null;
+							var scope = string.Join(" · ", new[] { r.LeagueName, r.CompetitionName, teamName }
+								.Where(s => !string.IsNullOrWhiteSpace(s)));
+							<tr>
+								<td class="fw-semibold">@r.Name</td>
+								<td>@(string.IsNullOrWhiteSpace(scope) ? "All" : scope)</td>
+								<td class="small">@Summary(r)</td>
+								<td class="small">@Action(r)</td>
+								<td class="text-center">
+									<form asp-action="Toggle" asp-route-id="@r.Id" method="post" class="d-inline">
+										@Html.AntiForgeryToken()
+										<input type="hidden" name="enabled" value="@((!r.IsEnabled).ToString().ToLower())" />
+										<button type="submit" class="btn btn-sm @(r.IsEnabled ? "btn-success" : "btn-outline-secondary")">
+											@(r.IsEnabled ? "On" : "Off")
+										</button>
+									</form>
+								</td>
+								<td class="text-end text-nowrap">
+									<a asp-route="AdminPromos" asp-route-edit="@r.Id" class="btn btn-sm btn-outline-primary me-1">
+										<i class="bi bi-pencil"></i>
+									</a>
+									<form asp-action="Delete" asp-route-id="@r.Id" method="post" class="d-inline"
+									      onsubmit="return confirm('Delete this rule?');">
+										@Html.AntiForgeryToken()
+										<button type="submit" class="btn btn-sm btn-outline-danger">
+											<i class="bi bi-trash"></i>
+										</button>
+									</form>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</section>
+
+	@* ───────────── RECENT ACTIVATIONS ───────────── *@
+	<section class="limits-panel">
+		<div class="limits-panel-header">
+			<h5><i class="bi bi-lightning-charge me-2"></i>Recent activations</h5>
+		</div>
+
+		@if (Model.Activations.Count == 0)
+		{
+			<p class="limits-note text-center mb-0">Nothing activated yet.</p>
+		}
+		else
+		{
+			<div class="table-responsive">
+				<table class="table table-sm promo-table align-middle">
+					<thead>
+						<tr>
+							<th>When (UTC)</th>
+							<th>Rule</th>
+							<th>Event</th>
+							<th>Boost</th>
+						</tr>
+					</thead>
+					<tbody>
+						@foreach (var a in Model.Activations)
+						{
+							<tr>
+								<td class="small">@a.ActivatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+								<td>@a.Rule?.Name</td>
+								<td class="small">@a.MatchEvent?.HomeTeam?.Name vs @a.MatchEvent?.AwayTeam?.Name</td>
+								<td class="small">@a.Note</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</section>
+	</div>@* /rulesTab *@
+
+	@* ───────────── SWEEP SETTINGS TAB ───────────── *@
+	<div class="tab-pane fade @(sweepActive ? "show active" : "")" id="sweepTab" role="tabpanel">
+		<section class="limits-panel">
+			<div class="limits-panel-header">
+				<h5><i class="bi bi-gear-fill me-2"></i>Background sweep</h5>
+				<span class="limits-changed">
+					@(Model.Settings.UpdatedAtUtc.HasValue
+						? $"Changed {DateTime.SpecifyKind(Model.Settings.UpdatedAtUtc.Value, DateTimeKind.Utc).ToLocalTime():g} by {Model.NameOf(Model.Settings.UpdatedByUserId)}"
+						: "Not changed yet")
+				</span>
+			</div>
+			<p class="limits-note">
+				The sweep evaluates upcoming events so <strong>time</strong> and <strong>low-action</strong> rules
+				fire even without betting (volume rules don't need it). Changes take effect on the next cycle.
+			</p>
+
+			<form asp-controller="AutoPromo" asp-action="SaveSettings" method="post">
+				@Html.AntiForgeryToken()
+				<div class="promo-grid">
+					<label class="promo-check">
+						<input type="checkbox" name="sweepEnabled" value="true" @(Model.Settings.SweepEnabled ? "checked" : "") />
+						Sweep enabled
+					</label>
+					<label>Interval (minutes)
+						<input type="number" name="sweepIntervalMinutes" min="1" max="1440"
+						       value="@Model.Settings.SweepIntervalMinutes" class="form-control form-control-sm" />
+					</label>
+					<label>Look-ahead horizon (hours)
+						<input type="number" name="sweepHorizonHours" min="1" max="336"
+						       value="@Model.Settings.SweepHorizonHours" class="form-control form-control-sm" />
+					</label>
+				</div>
+				<div class="text-center mt-3">
+					<button type="submit" class="btn btn-success px-4">
+						<i class="bi bi-save me-1"></i> Save sweep settings
+					</button>
+				</div>
+			</form>
+		</section>
+	</div>@* /sweepTab *@
+	</div>@* /tab-content *@
+</div>
+
+<style>
+	.promo-form { color: #fff; }
+	.promo-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		gap: 0.6rem 0.9rem;
+	}
+	.promo-grid label {
+		display: flex;
+		flex-direction: column;
+		font-size: 0.78rem;
+		font-weight: 600;
+		gap: 0.2rem;
+	}
+	.promo-grid .promo-hint { font-weight: 400; opacity: 0.7; }
+	.promo-check { flex-direction: row !important; align-items: center; gap: 0.4rem !important; align-self: end; }
+	.promo-section-title {
+		font-weight: 800; margin: 0.9rem 0 0.4rem; color: #fff;
+		border-bottom: 1px solid rgba(255,255,255,0.25); padding-bottom: 0.2rem;
+	}
+	.promo-section-title span { font-weight: 400; opacity: 0.7; font-size: 0.8rem; }
+	.promo-table { background: #fff; border-radius: 0.5rem; }
+	.promo-table th { font-size: 0.8rem; }
+	.promo-trigger-group {
+		background: rgba(255,255,255,0.08);
+		border: 1px solid rgba(255,255,255,0.18);
+		border-left: 3px solid var(--secondary-color, #00c2a8);
+		border-radius: 0.5rem;
+		padding: 0.55rem 0.75rem;
+		margin-bottom: 0.55rem;
+	}
+	.promo-trigger-head { font-weight: 700; font-size: 0.82rem; margin-bottom: 0.45rem; }
+	.promo-trigger-head span { font-weight: 400; opacity: 0.72; }
+	[data-boost-field][hidden] { display: none !important; }
+	.promo-tabs { border-bottom: 1px solid rgba(255,255,255,0.25); }
+	.promo-tabs .nav-link {
+		color: #eaf7f3;
+		border: none;
+		font-weight: 700;
+		opacity: 0.78;
+	}
+	.promo-tabs .nav-link:hover { opacity: 1; }
+	.promo-tabs .nav-link.active {
+		color: #fff;
+		opacity: 1;
+		background: transparent;
+		border-bottom: 3px solid var(--secondary-color, #00c2a8);
+	}
+</style>
+
+<script>
+	(function () {
+		const kind = document.getElementById("promoKind");
+		const market = document.getElementById("promoMarket");
+		const selWrap = document.getElementById("selWrap");
+		const selection = document.getElementById("promoSelection");
+		const pickWrap = document.getElementById("pickWrap");
+		const boostFields = Array.from(document.querySelectorAll("[data-boost-field]"));
+		if (!kind || !market || !selection) return;
+
+		const current = selection.getAttribute("data-current") || "";
+
+		const SELECTIONS = {
+			OverUnderGoals: [["Over", "Over 2.5"], ["Under", "Under 2.5"]],
+			BothTeamsToScore: [["Yes", "Yes"], ["No", "No"]],
+			DoubleChance: [["1X", "Home or Draw (1X)"], ["12", "Home or Away (12)"], ["X2", "Draw or Away (X2)"]]
+		};
+
+		function fillSelection(mk) {
+			const opts = SELECTIONS[mk] || [];
+			selection.innerHTML = "";
+			opts.forEach(([v, label]) => {
+				const o = document.createElement("option");
+				o.value = v; o.textContent = label;
+				if (v === current) o.selected = true;
+				selection.appendChild(o);
+			});
+		}
+
+		function show(el, visible) { if (el) el.hidden = !visible; }
+
+		function refresh() {
+			const isReward = kind.value === "UserReward";
+			const is1x2 = market.value === "MatchResult";
+
+			// Hide all boost-only fields when the action is a user reward.
+			boostFields.forEach(f => f.hidden = isReward);
+
+			// Selection only for extra markets; Team pick only for 1X2.
+			show(selWrap, !isReward && !is1x2);
+			show(pickWrap, !isReward && is1x2);
+
+			if (!is1x2) fillSelection(market.value);
+			else selection.innerHTML = ""; // 1X2 uses Team pick, not Selection
+		}
+
+		kind.addEventListener("change", refresh);
+		market.addEventListener("change", refresh);
+		refresh();
+	})();
+</script>
