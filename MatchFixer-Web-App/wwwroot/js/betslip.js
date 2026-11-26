@@ -301,15 +301,19 @@ function renderBetSlip() {
         container.appendChild(pInline);
 
 
-        document.getElementById("totalOdds").innerText = "0.00";
+        const emptyOddsEl = document.getElementById("totalOdds");
+        emptyOddsEl.textContent = "0.00";
+        emptyOddsEl.dataset.odds = "0";
+        emptyOddsEl.classList.remove("slip-multi-boosted");
         document.getElementById("potentialReturn").innerText = "0.00";
 
         clearBtn.textContent = "Add a bet to submit";
         clearBtn.style.cursor = "default";
         clearBtn.style.color = "white"; 
         clearBtn.classList.add('add-bet-to-submit');
-        clearBtn.onclick = null; 
+        clearBtn.onclick = null;
 
+        if (window.refreshMultiBoostCards) window.refreshMultiBoostCards([]);
         return;
     }
 
@@ -335,9 +339,14 @@ function renderBetSlip() {
     }
 
     let totalOdds = 1;
+    const slipIsMulti = betSlip.bets.length >= 2;
 
     betSlip.bets.forEach((bet, index) => {
-        totalOdds *= bet.odds;
+        // Effective leg odds: grown by the accumulator boost only while this is a 2+ leg multi.
+        const legEff = window.legEffectiveOdds(bet, slipIsMulti);
+        const legOdds = legEff.odds;
+        const legBoosted = legEff.boost > 0;
+        totalOdds *= legOdds;
 
         const item = document.createElement("div");
         item.classList.add("border", "rounded", "p-2", "mb-2");
@@ -416,11 +425,12 @@ function renderBetSlip() {
         right.id = 'odds-multiplier';
 
         const oddsLabel = document.createElement("strong");
-        oddsLabel.textContent = `${bet.odds.toFixed(2)}x`;
+        oddsLabel.textContent = `${legOdds.toFixed(2)}x`;
+        if (legBoosted) oddsLabel.classList.add("leg-multi-boosted");
 
         const oddsLightning = document.createElement('i');
         oddsLightning.classList.add('bi', 'bi-lightning-charge-fill', 'lightning-icon');
-        oddsLightning.style.color = '#ffd300';
+        oddsLightning.style.color = legBoosted ? '#a970ff' : '#ffd300';
         oddsLightning.style.textShadow = '0px 2px 2px black';
 
         const removeBtn = document.createElement("button");
@@ -523,7 +533,13 @@ function renderBetSlip() {
         container.appendChild(item);
     });
 
-    document.getElementById("totalOdds").innerText = totalOdds.toFixed(2);
+    // One source of truth for the slip total (product of each leg's effective odds).
+    const slipMatchIds = betSlip.bets.map(b => b.matchId);
+    window.renderSlipTotalOdds();
+
+    // Switch qualifying cards' odds between base and boosted based on the current slip.
+    if (window.refreshMultiBoostCards) window.refreshMultiBoostCards(slipMatchIds);
+
     updatePotentialReturn();
     updateBetStatuses();
     updateBadge();
@@ -647,9 +663,54 @@ function removeBetFromSession(matchId, selectedOption) {
         body: JSON.stringify({ MatchId: matchId, SelectedOption: selectedOption })
     });
 }
+// Effective odds for one leg: its base odds + the accumulator boost, but only while the slip
+// is a 2+ leg multi (a single leg is never boosted).
+window.legEffectiveOdds = function (bet, isMulti) {
+    let lb = 0;
+    if (isMulti) {
+        const card = document.querySelector('.event-card[data-match-id="' + bet.matchId + '"]');
+        lb = card ? (parseFloat(card.dataset.multiBoost || "0") || 0) : 0;
+    }
+    return { odds: Number(bet.odds || 1) + lb, boost: lb };
+};
+
+// Slip total = product of each leg's EFFECTIVE odds (boost grows the matching leg, so the combined
+// is just the natural product). Returns { product, boosted }.
+window.computeSlipProduct = function () {
+    const bets = (typeof betSlip !== "undefined" && betSlip.bets) ? betSlip.bets : [];
+    const multi = bets.length >= 2;
+    let product = 1, boosted = false;
+    bets.forEach(function (bet) {
+        const e = window.legEffectiveOdds(bet, multi);
+        if (e.boost > 0) boosted = true;
+        product *= e.odds;
+    });
+    return { product: product, boosted: boosted };
+};
+
+// Single source of truth for the slip-total display: just the (effective) number, purple when boosted.
+window.renderSlipTotalOdds = function () {
+    const el = document.getElementById("totalOdds");
+    if (!el) return false;
+
+    const r = window.computeSlipProduct();
+    el.dataset.odds = r.product.toFixed(2);     // payout reads this
+    el.textContent = r.product.toFixed(2);
+    el.classList.toggle("slip-multi-boosted", r.boosted);
+
+    const icon = document.querySelector(".lightning-icon-all-odds");
+    if (icon) icon.classList.toggle("lightning-purple", r.boosted);
+
+    const xEl = el.nextElementSibling; // the trailing "x"
+    if (xEl) xEl.classList.toggle("multi-x-purple", r.boosted);
+
+    return r.boosted;
+};
+
 function updatePotentialReturn() {
     const amount = parseFloat(document.getElementById("betAmount").value || "0");
-    const totalOdds = parseFloat(document.getElementById("totalOdds").innerText || "0");
+    const oddsEl = document.getElementById("totalOdds");
+    const totalOdds = parseFloat(oddsEl.dataset.odds || oddsEl.innerText || "0");
     const potential = (amount * totalOdds).toFixed(2);
     document.getElementById("potentialReturn").innerText = potential;
     checkStakeAgainstLimit();
