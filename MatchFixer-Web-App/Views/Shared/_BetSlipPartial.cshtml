@@ -234,11 +234,17 @@
 	}
 
 	function updateTotalOddsAndReturn() {
-		let totalOdds = 1;
-		document.querySelectorAll('.bet-item input[name*=".Odds"]').forEach(inp => {
-			totalOdds *= parseFloat(inp.value);
-		});
-		document.getElementById('totalOdds').innerText = totalOdds.toFixed(2);
+		// Shared renderer computes the total from the slip's legs (each grown by its accumulator
+		// boost when it's a 2+ leg multi), so this path and renderBetSlip always agree.
+		if (window.renderSlipTotalOdds) {
+			window.renderSlipTotalOdds();
+		} else {
+			let totalOdds = 1;
+			document.querySelectorAll('.bet-item input[name*=".Odds"]').forEach(inp => {
+				totalOdds *= parseFloat(inp.value) || 1;
+			});
+			document.getElementById('totalOdds').innerText = totalOdds.toFixed(2);
+		}
 		updatePotentialReturn();
 	}
 
