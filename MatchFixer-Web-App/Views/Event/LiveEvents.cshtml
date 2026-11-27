@@ -90,14 +90,41 @@
 			     data-home-logo="@match.EffectiveHomeTeamLogo"
 			     data-away-logo="@match.EffectiveAwayTeamLogo"
 			     data-no-draw="@(match.NoDraw ? "true" : "false")"
+			     data-multi-boost="@(match.HasMultiBoost ? match.MultiBoostValue!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")"
+			     data-home-odds="@match.HomeWinOdds.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+			     data-draw-odds="@match.DrawOdds.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+			     data-away-odds="@match.AwayWinOdds.ToString(System.Globalization.CultureInfo.InvariantCulture)"
 			     data-league="@match.LeagueName">
 
+			@if (match.HasMultiBoost)
+			{
+				var mb = match.MultiBoostValue!.Value;
+				<div class="multi-boost-wrap">
+					<button type="button" class="multi-boost-badge" aria-expanded="false"
+					        title="Tap to preview the boosted odds. They apply when this match is in a 2+ leg accumulator.">
+						<i class="bi bi-lightning-charge-fill"></i>
+						<span>Multi +@mb.ToString("0.##")</span>
+					</button>
+					<div class="multi-boost-reveal" hidden>
+						<div class="mbr-title"><i class="bi bi-lightning-charge-fill"></i> In a 2+ leg multi</div>
+						<div class="mbr-grid">
+							<span class="mbr-opt"><em>Home</em><b>@((match.HomeWinOdds + mb).ToString("0.00"))</b></span>
+							@if (!match.NoDraw)
+							{
+								<span class="mbr-opt"><em>Draw</em><b>@((match.DrawOdds + mb).ToString("0.00"))</b></span>
+							}
+							<span class="mbr-opt"><em>Away</em><b>@((match.AwayWinOdds + mb).ToString("0.00"))</b></span>
+						</div>
+						<div class="mbr-note">Single bets pay the base odds above.</div>
+					</div>
+				</div>
+			}
 
 			<div class="live-event-card tw-card tw-shadow-sm tw-h-100 gap-2">
 			<div class="event-card-flip">
 			<div class="event-card-flip-inner">
 			<div class="event-card-face event-card-front card-body d-flex flex-column justify-content-around
-											@(match.ActiveBoost != null
+											@(match.ActiveBoost != null || match.HasMultiBoost
 												? "boosted-match-container-effects"
 												: !string.IsNullOrWhiteSpace(match.CompetitionName)
 													? match.CompetitionName switch
@@ -436,7 +463,7 @@
 			}
 
 			<!-- Event content -->
-			<div id="event-countdown" class="countdown text-danger fw-bold d-flex justify-content-center align-items-center"></div>
+			<div id="event-countdown" class="countdown text-danger fw-bold d-none"></div>
 			</div>
 
 			@* ── Card back: extra markets (Over/Under, BTTS, Double Chance) ── *@
@@ -539,6 +566,100 @@
 </button>
 
 <script>
+	// ── Multi-boost badge: tap to preview the would-be accumulator odds ──
+	document.addEventListener("click", function (e) {
+		const badge = e.target.closest(".multi-boost-badge");
+		const openReveal = document.querySelector(".multi-boost-reveal:not([hidden])");
+
+		if (badge) {
+			e.stopPropagation();
+			const reveal = badge.parentElement.querySelector(".multi-boost-reveal");
+			const isOpen = reveal && !reveal.hidden;
+
+			if (openReveal && openReveal !== reveal) {
+				openReveal.hidden = true;
+				openReveal.parentElement.querySelector(".multi-boost-badge")?.setAttribute("aria-expanded", "false");
+			}
+			if (reveal) {
+				reveal.hidden = isOpen;
+				badge.setAttribute("aria-expanded", isOpen ? "false" : "true");
+			}
+			return;
+		}
+
+		if (openReveal && !e.target.closest(".multi-boost-reveal")) {
+			openReveal.hidden = true;
+			openReveal.parentElement.querySelector(".multi-boost-badge")?.setAttribute("aria-expanded", "false");
+		}
+	});
+
+	// ── Multi-boost: switch a card's odds between base and boosted as it joins/leaves a 2+ leg slip.
+	//    Reuses the normal boost look (glow + boosted pills), driven purely by the current slip.
+	function setMultiBoostCard(card, on) {
+		const boost = parseFloat(card.dataset.multiBoost || "0");
+		if (!boost) return;
+
+		const cardBody = card.querySelector(".event-card-front");
+		if (!cardBody) return;
+
+		const base = {
+			Home: parseFloat(card.dataset.homeOdds || "0"),
+			Draw: parseFloat(card.dataset.drawOdds || "0"),
+			Away: parseFloat(card.dataset.awayOdds || "0")
+		};
+
+		card.classList.toggle("multi-boost-live", on);
+		cardBody.classList.toggle("boosted-match-container-effects", on);
+		cardBody.querySelectorAll(".bet-option").forEach(b => b.classList.toggle("boosted", on));
+
+		cardBody.querySelectorAll(".bet-trigger .badge").forEach(pill => {
+			const opt = pill.dataset.option;
+			if (!opt || base[opt] === undefined || !base[opt]) return;
+
+			const baseOdds = base[opt].toFixed(2);
+			const brand = opt === "Home" ? "pill-brand-blue" : opt === "Draw" ? "pill-brand-yellow" : "pill-brand-green";
+			const boosted = opt === "Home" ? "pill-boosted-blue" : opt === "Draw" ? "pill-boosted-yellow" : "pill-boosted-green";
+
+			if (on) {
+				const boostedOdds = (base[opt] + boost).toFixed(2);
+				pill.classList.remove(brand);
+				pill.classList.add(boosted);
+				pill.dataset.odds = boostedOdds;
+				pill.innerHTML =
+					'<div class="d-flex flex-column align-items-center justify-content-center">' +
+					'<span class="old-odds">' + baseOdds + '</span>' +
+					'<span class="boosted-odds">' + boostedOdds + '</span></div>';
+			} else {
+				pill.classList.remove(boosted);
+				pill.classList.add(brand);
+				pill.dataset.odds = baseOdds;
+				pill.textContent = baseOdds;
+			}
+		});
+	}
+
+	// Called by the bet slip whenever it changes. A multi-boost match shows boosted
+	// odds only while it is a leg in a 2+ leg slip.
+	window.refreshMultiBoostCards = function (slipMatchIds) {
+		const ids = new Set(slipMatchIds || []);
+		const multi = ids.size >= 2;
+		document.querySelectorAll('.event-card[data-multi-boost]:not([data-multi-boost=""])').forEach(card => {
+			// a real single-leg boost on the card takes precedence — leave it alone
+			if (card.dataset.hasBoost === "true") return;
+			setMultiBoostCard(card, multi && ids.has(card.dataset.matchId));
+		});
+	};
+
+	// Purge any stale single-leg boost cache for accumulator (multi) matches so a
+	// browser-cached boost can't resurface on them. Runs once at load.
+	document.querySelectorAll('.event-card[data-multi-boost]:not([data-multi-boost=""])').forEach(function (card) {
+		if (card.dataset.hasBoost === "true") return;
+		var id = card.dataset.matchId;
+		["Home", "Draw", "Away"].forEach(function (opt) {
+			try { localStorage.removeItem("boost_" + id + "_" + opt); } catch (e) { }
+		});
+	});
+
 	// ── Flip card: extra markets on the back (O/U 2.5, BTTS, Double Chance) ──────
 
 	function setCardFlipped(card, flipped) {
