@@ -495,16 +495,129 @@ body.live-events-no-scroll {
     font-size: 1rem;
 }
 
+/* Accumulator (multi-only) boost marker — shown on the card when a boost applies
+   to multis, so the single-match odds stay honest but the promo is still visible. */
+.multi-boost-wrap {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 4;
+}
+
+.multi-boost-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: #fff;
+    background: linear-gradient(135deg, #6f42c1, #8a5cf6);
+    border: none;
+    border-radius: 999px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+    transition: transform .12s ease, box-shadow .12s ease;
+}
+
+.multi-boost-badge:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35); }
+
+/* When the match is live-boosted in a 2+ leg slip, make the badge pulse. */
+.event-card.multi-boost-live .multi-boost-badge {
+    animation: multiBoostPulse 1.4s ease-in-out infinite;
+}
+
+.multi-boost-badge .bi { font-size: 0.72rem; }
+
+.multi-boost-reveal {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 170px;
+    padding: 0.5rem 0.6rem;
+    background: #2b1a4a;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 0.6rem;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    z-index: 6;
+}
+
+.multi-boost-reveal[hidden] { display: none; }
+
+.mbr-title {
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: #d7c6ff;
+    margin-bottom: 0.4rem;
+    white-space: nowrap;
+}
+
+.mbr-grid { display: flex; gap: 0.4rem; }
+
+.mbr-opt {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    flex: 1;
+    padding: 0.25rem 0.1rem;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 0.4rem;
+}
+
+.mbr-opt em { font-style: normal; font-size: 0.6rem; opacity: 0.8; }
+.mbr-opt b { font-size: 0.82rem; color: #b388ff; }
+
+.mbr-note {
+    margin-top: 0.4rem;
+    font-size: 0.6rem;
+    opacity: 0.7;
+    white-space: nowrap;
+}
+
+@keyframes multiBoostPulse {
+    0%, 100% { box-shadow: 0 2px 5px rgba(0,0,0,0.3), 0 0 0 0 rgba(138,92,246,0.6); }
+    50%      { box-shadow: 0 2px 5px rgba(0,0,0,0.3), 0 0 10px 2px rgba(138,92,246,0.75); }
+}
+
+/* Bet-slip total odds when an accumulator multi-boost is applied:
+   base struck through → boosted, same as the boosted-events look. */
+/* Multi-boosted slip total: just the new number, purple, same Orbitron font + the
+   same shadow as the "To Win" amount. The lightning icon turns purple to match. */
+#totalOdds.slip-multi-boosted {
+    color: #a970ff;
+    text-shadow: 0px 2px 2px black;
+}
+
+/* The trailing "x" next to the total, purple + same shadow while boosted. */
+#potentialReturnOddsContainer strong.multi-x-purple {
+    color: #a970ff !important;
+    text-shadow: 0px 2px 2px black !important;
+}
+
+.lightning-icon-all-odds.lightning-purple {
+    color: #a970ff;
+}
+
+/* A boosted leg inside the slip: purple odds with the same shadow. */
+strong.leg-multi-boosted {
+    color: #a970ff;
+    text-shadow: 0px 2px 2px black;
+}
+
 #event-countdown {
     font-size: 0.75rem;
     width: 37%;
     margin: 0 auto;
-    padding: 0;
+    padding: 0.15em 0.4em;
     border: 2px solid red;
     border-radius: 0.5em;
     background-color: #ca4747;
     color: ghostwhite !important;
     text-shadow: 1px 1px 1px black !important;
+    text-align: center;
     margin-top: -3em !important;
     margin-bottom: 0.5em !important;
 }
