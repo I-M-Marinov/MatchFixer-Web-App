@@ -42,6 +42,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
       // ---------- MAIN CARD UPDATERS ----------
       function updateMainCardOnBoostStarted(msg) {
+        // Multi boosts are rendered on the board server-side (glow + Multi badge);
+        // don't overwrite the main card with single-leg boosted odds / "Boost active".
+        if (msg.isMulti === true) return;
         const sel = cardSelector(msg.matchEventId);
         const card = document.querySelector(sel);
         if (!card) { log("No main card for", msg.matchEventId); return; }
@@ -330,6 +333,11 @@ document.addEventListener("DOMContentLoaded", function () {
         card = buildCarouselCard(id);
       }
 
+      // --- Multi (accumulator) boosts are flagged, not shown as single-leg boosted odds ---
+      const isMulti = msg.isMulti === true;
+      card.classList.toggle("boost-card--multi", isMulti);
+      card.dataset.multi = isMulti ? "1" : "0";
+
       // --- Resolve names (used for tooltips) ---
       const matchCard = document.querySelector(cardSelector(id));
 
@@ -375,9 +383,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
       const label = msg.label || "BOOST";
       const badge = card.querySelector(".badge");
-      if (badge) badge.textContent = label;
+      if (badge) badge.textContent = isMulti ? "MULTI" : label;
 
       return card;
+    }
+
+    // Boost-value chip text: multis read "Multi +X", singles read "+X".
+    function setBoostValueText(card, msg) {
+      const bv = card && card.querySelector(".boost-value");
+      if (!bv || msg.boostAmount == null) return;
+      const isMulti = msg.isMulti === true;
+      bv.textContent = isMulti ? `Multi +${msg.boostAmount}` : `+${msg.boostAmount}`;
+      bv.classList.toggle("boost-value--multi", isMulti);
     }
 
 
@@ -424,8 +441,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
       function mmssLeft(endUtc){
         const ms = Math.max(0, toUtcDate(endUtc).getTime() - Date.now());
-        const s = Math.floor(ms/1000), m = Math.floor(s/60), ss = String(s%60).padStart(2,"0");
-        return `${m}:${ss}`;
+        const total = Math.floor(ms/1000);
+        const d = Math.floor(total/86400);
+        const h = Math.floor((total%86400)/3600);
+        const m = Math.floor((total%3600)/60);
+        const s = total%60;
+        // Far out: days/hours; within an hour: the familiar mm:ss ticker.
+        if (d > 0) return `${d}d ${h}h`;
+        if (h > 0) return `${h}h ${String(m).padStart(2,"0")}m`;
+        return `${m}:${String(s).padStart(2,"0")}`;
       }
 
       function startCountdown(id, endUtc){
@@ -591,11 +615,7 @@ document.addEventListener("DOMContentLoaded", function () {
         updateMainCardOnBoostStarted(msg);
         updateCarouselOdds(card, msg);
         updateCarouselLimits(card, msg);
-
-        const boostValue = card?.querySelector(".boost-value");
-        if (boostValue && typeof msg.boostAmount !== "undefined") {
-          boostValue.textContent = `+${msg.boostAmount}`;
-        }
+        setBoostValueText(card, msg);
 
         if (msg.endUtc) startCountdown(id, msg.endUtc);
         enforceCarouselLayout();
@@ -606,11 +626,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const card = ensureCarouselCard(msg);
       updateCarouselOdds(card, msg);
       updateCarouselLimits(card, msg);
-
-      const boostValue = card?.querySelector(".boost-value");
-      if (boostValue && typeof msg.boostAmount !== "undefined") {
-        boostValue.textContent = `+${msg.boostAmount}`;
-      }
+      setBoostValueText(card, msg);
 
       if (msg.endUtc) startCountdown(id, msg.endUtc);
       enforceCarouselLayout();

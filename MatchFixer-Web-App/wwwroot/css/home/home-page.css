@@ -1340,3 +1340,27 @@ body.modal-open {
     }
 }
 
+/* =========================================
+   Multi (accumulator) boost carousel card
+   ========================================= */
+.boost-card--multi {
+    background: linear-gradient(160deg, #241036 0%, #1f1f1f 70%);
+    box-shadow: 0 0 0 1px rgba(157, 78, 221, .55), 0 0 14px rgba(157, 78, 221, .35), 1px 2px 3px black;
+}
+
+/* Gold "BOOST" badge turns purple for multis */
+.boost-card--multi .badge {
+    background: linear-gradient(135deg, #9d4edd, #6f42c1);
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+    box-shadow: 0 0 8px rgba(157, 78, 221, .55);
+}
+
+/* "Multi +X" value pill */
+.boost-value--multi {
+    background: #7d07b4 !important;
+    color: #fff !important;
+    box-shadow: 0 0 8px rgba(157, 78, 221, .6);
+    letter-spacing: .3px;
+}
+
