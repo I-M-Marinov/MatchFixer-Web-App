@@ -80,7 +80,8 @@ namespace MatchFixer_Web_App.Hubs
 					AwayName = a.AwayTeamName,
 					HomeTeamLogo = a.HomeTeamLogo,
 					AwayTeamLogo = a.AwayTeamLogo,
-					NoDraw = a.NoDraw
+					NoDraw = a.NoDraw,
+					IsMulti = a.IsMulti
 				});
 			}
 			catch (Exception ex)
@@ -108,6 +109,7 @@ namespace MatchFixer_Web_App.Hubs
 			public string? HomeTeamLogo { get; init; }
 			public string? AwayTeamLogo { get; init; }
 			public bool NoDraw { get; set; }
+			public bool IsMulti { get; set; }
 		}
 	}
 }

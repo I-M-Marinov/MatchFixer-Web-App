@@ -17,5 +17,6 @@
 		public string? HomeTeamLogo { get; init; }
 		public string? AwayTeamLogo { get; init; }
 		public bool NoDraw { get; init; }
+		public bool IsMulti { get; init; }
 	}
 }
