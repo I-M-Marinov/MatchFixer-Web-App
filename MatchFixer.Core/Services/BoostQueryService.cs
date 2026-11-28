@@ -33,7 +33,8 @@ namespace MatchFixer.Core.Services
 				.AsNoTracking()
 				.Where(b => b.IsActive && b.StartUtc <= nowUtc && b.EndUtc >= nowUtc && ids.Contains(b.MatchEventId)
 						 && b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
-						 && b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg);
+						 && (b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg
+							 || b.Application == MatchFixer.Common.Enums.BoostApplication.Accumulator));
 
 
 			var boostsForIds = await baseQ.ToListAsync();
@@ -77,13 +78,18 @@ namespace MatchFixer.Core.Services
 				var baseDraw = m?.DrawOdds ?? 0m;
 				var baseAway = m?.AwayOdds ?? 0m;
 
+				// Multi (accumulator) boosts only apply when the pick is part of a 2+ leg multi,
+				// so we never surface them as single-leg boosted odds — show the base odds and
+				// let the card flag the boost as "Multi".
+				var isMulti = b.Application == MatchFixer.Common.Enums.BoostApplication.Accumulator;
+
 				return new ActiveBoost
 				{
 					MatchEventId = b.MatchEventId,
 					BoostAmount = b.BoostValue,
-					EffectiveHomeOdds = baseHome + b.BoostValue,
-					EffectiveDrawOdds = baseDraw + b.BoostValue,
-					EffectiveAwayOdds = baseAway + b.BoostValue,
+					EffectiveHomeOdds = isMulti ? baseHome : baseHome + b.BoostValue,
+					EffectiveDrawOdds = isMulti ? baseDraw : baseDraw + b.BoostValue,
+					EffectiveAwayOdds = isMulti ? baseAway : baseAway + b.BoostValue,
 					StartUtc = b.StartUtc,
 					EndUtc = b.EndUtc,
 					MaxStake = b.MaxStakePerBet,
@@ -93,7 +99,8 @@ namespace MatchFixer.Core.Services
 					AwayTeamName = m?.AwayTeamName,
 					HomeTeamLogo = m?.HomeTeamLogo,
 					AwayTeamLogo = m?.AwayTeamLogo,
-					NoDraw = m?.NoDraw ?? false
+					NoDraw = m?.NoDraw ?? false,
+					IsMulti = isMulti
 				};
 			}).ToList();
 
@@ -108,7 +115,8 @@ namespace MatchFixer.Core.Services
 				.AsNoTracking()
 				.Where(b => b.IsActive && b.StartUtc <= nowUtc && b.EndUtc >= nowUtc
 						 && b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
-						 && b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg);
+						 && (b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg
+							 || b.Application == MatchFixer.Common.Enums.BoostApplication.Accumulator));
 
 			var active = await baseQ.ToListAsync();
 
@@ -150,13 +158,18 @@ namespace MatchFixer.Core.Services
 				var baseDraw = m?.DrawOdds ?? 0m;
 				var baseAway = m?.AwayOdds ?? 0m;
 
+				// Multi (accumulator) boosts only apply when the pick is part of a 2+ leg multi,
+				// so we never surface them as single-leg boosted odds — show the base odds and
+				// let the card flag the boost as "Multi".
+				var isMulti = b.Application == MatchFixer.Common.Enums.BoostApplication.Accumulator;
+
 				return new ActiveBoost
 				{
 					MatchEventId = b.MatchEventId,
 					BoostAmount = b.BoostValue,
-					EffectiveHomeOdds = baseHome + b.BoostValue,
-					EffectiveDrawOdds = baseDraw + b.BoostValue,
-					EffectiveAwayOdds = baseAway + b.BoostValue,
+					EffectiveHomeOdds = isMulti ? baseHome : baseHome + b.BoostValue,
+					EffectiveDrawOdds = isMulti ? baseDraw : baseDraw + b.BoostValue,
+					EffectiveAwayOdds = isMulti ? baseAway : baseAway + b.BoostValue,
 					StartUtc = b.StartUtc,
 					EndUtc = b.EndUtc,
 					MaxStake = b.MaxStakePerBet,
@@ -166,7 +179,8 @@ namespace MatchFixer.Core.Services
 					AwayTeamName = m?.AwayTeamName,
 					HomeTeamLogo = m?.HomeTeamLogo,
 					AwayTeamLogo = m?.AwayTeamLogo,
-					NoDraw = m?.NoDraw ?? false
+					NoDraw = m?.NoDraw ?? false,
+					IsMulti = isMulti
 				};
 			}).ToList();
 
