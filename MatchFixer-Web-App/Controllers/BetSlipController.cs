@@ -42,6 +42,7 @@ namespace MatchFixer_Web_App.Controllers
 		{
 			public Guid MatchId { get; set; }
 			public string? Market { get; set; }
+			public string? Selection { get; set; }
 		}
 
 		/// <summary>Max stake / max win for the slip being built (shown in the bet slip; enforced again on placing).</summary>
@@ -51,7 +52,8 @@ namespace MatchFixer_Web_App.Controllers
 			var legs = (request?.Legs ?? new())
 				.Where(l => l.MatchId != Guid.Empty)
 				.Select(l => new SlipLeg(l.MatchId,
-					Enum.TryParse<BettingMarket>(l.Market, true, out var m) ? m : BettingMarket.MatchResult))
+					Enum.TryParse<BettingMarket>(l.Market, true, out var m) ? m : BettingMarket.MatchResult,
+					l.Selection))
 				.ToList();
 
 			var limits = await _limits.GetSlipLimitsAsync(legs, request?.TotalOdds ?? 0, ct);
@@ -242,7 +244,8 @@ namespace MatchFixer_Web_App.Controllers
 
 			if (match == null) return NotFound();
 
-			// Extra markets: plain price from MatchOdds (boosts only apply to Match Result)
+			// Extra markets: base price from MatchOdds, plus any active single-leg boost
+			// that targets this exact market selection (mirrors bet placement).
 			if (market != BettingMarket.MatchResult)
 			{
 				var selection = BetMarketHelper.NormalizeSelection(market, option);
@@ -258,7 +261,22 @@ namespace MatchFixer_Web_App.Controllers
 
 				if (row == null) return BadRequest("Invalid option or odds unavailable.");
 
-				return new JsonResult(new { odds = row.Odds, line = row.Line, selection, boostId = (Guid?)null });
+				var nowM = DateTime.UtcNow;
+				var marketBoost = await _dbContext.OddsBoosts
+					.AsNoTracking()
+					.Where(b => b.MatchEventId == matchId && b.StartUtc <= nowM && b.EndUtc > nowM
+							 && b.Application == BoostApplication.SingleLeg
+							 && b.Market == market
+							 && (b.Selection == null || b.Selection == selection))
+					.OrderByDescending(b => b.BoostValue)
+					.ThenBy(b => b.StartUtc)
+					.FirstOrDefaultAsync(ct);
+
+				var oddsOut = marketBoost != null
+					? Math.Round(row.Odds + marketBoost.BoostValue, 2, MidpointRounding.AwayFromZero)
+					: row.Odds;
+
+				return new JsonResult(new { odds = oddsOut, line = row.Line, selection, boostId = marketBoost?.Id });
 			}
 
 			var (home, draw, away, boost) = await _oddsBoostService.GetEffectiveOddsAsync(
