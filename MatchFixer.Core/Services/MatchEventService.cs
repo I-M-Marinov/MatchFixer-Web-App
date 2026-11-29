@@ -102,6 +102,20 @@ namespace MatchFixer.Core.Services
 				.GroupBy(b => b.MatchEventId)
 				.ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.BoostValue).First());
 
+			// Active single-leg boosts on the EXTRA markets (Over/Under, BTTS, Double Chance).
+			// These never touch the 1X2 odds — they bump a specific extra-market selection, which
+			// we surface on the card back and flag on the card.
+			var marketBoostsByEvent = (await _dbContext.OddsBoosts
+					.AsNoTracking()
+					.Where(b => boardEventIds.Contains(b.MatchEventId)
+							 && b.IsActive && b.StartUtc <= now && b.EndUtc > now
+							 && b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg
+							 && b.Market != MatchFixer.Common.Enums.BettingMarket.MatchResult)
+					.Select(b => new { b.MatchEventId, b.Market, b.Selection, b.BoostValue })
+					.ToListAsync())
+				.GroupBy(b => b.MatchEventId)
+				.ToDictionary(g => g.Key, g => g.ToList());
+
 			var favoriteTeamIds = (await _dbContext.UserFavoriteTeams
 					.Where(x => x.UserId == user.Id)
 					.Select(x => x.TeamId)
@@ -148,6 +162,29 @@ namespace MatchFixer.Core.Services
 					favoriteTeams.Add(e.AwayTeam.Name);
 				}
 
+				// Build the extra-market boost map for this event (selection code → boost value).
+				var marketBoostMap = new Dictionary<string, decimal>();
+				string? marketBoostLabel = null;
+				if (marketBoostsByEvent.TryGetValue(e.Id, out var eventMarketBoosts))
+				{
+					var boostedMarkets = new HashSet<MatchFixer.Common.Enums.BettingMarket>();
+					foreach (var mb2 in eventMarketBoosts)
+					{
+						boostedMarkets.Add(mb2.Market);
+						// A boost with no Selection covers the whole market; otherwise one selection.
+						var codes = mb2.Selection != null
+							? new[] { mb2.Selection }
+							: e.MarketOdds.Where(o => o.Market == mb2.Market).Select(o => o.Selection);
+						foreach (var code in codes)
+						{
+							if (code == null) continue;
+							if (!marketBoostMap.TryGetValue(code, out var cur) || mb2.BoostValue > cur)
+								marketBoostMap[code] = mb2.BoostValue;
+						}
+					}
+					marketBoostLabel = string.Join(", ", boostedMarkets.Select(FriendlyMarketName));
+				}
+
 				result.Add(new LiveEventViewModel
 				{
 					Id = e.Id,
@@ -166,6 +203,10 @@ namespace MatchFixer.Core.Services
 					BoostEndUtc = boost?.EndUtc,
 					MultiBoostValue = multiBoost?.BoostValue,
 					MultiBoostEndUtc = multiBoost?.EndUtc,
+					MultiBoostMarket = multiBoost?.Market.ToString(),
+					MultiBoostPick = multiBoost?.Pick?.ToString(),
+					MarketBoosts = marketBoostMap,
+					MarketBoostLabel = marketBoostLabel,
 					HomeTeamLogoUrl = e.HomeTeam.LogoUrl,
 					AwayTeamLogoUrl = e.AwayTeam.LogoUrl,
 					HomeTeamLocalLogoUrl = e.HomeTeam.LocalLogoUrl,
@@ -240,13 +281,21 @@ namespace MatchFixer.Core.Services
 			{
 				var now = DateTime.UtcNow;
 
-				// pick the currently active single-leg Match-Result boost, if any
-				// (accumulator / market-targeted boosts never change the displayed 1X2 odds)
-				var activeBoostEntity = e.OddsBoosts
-					.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now
-						&& b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
-						&& b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg)
-					.FirstOrDefault();
+				// Every boost currently live on this event (any market / application).
+				var activeAllBoosts = e.OddsBoosts
+					.Where(b => b.IsActive && b.StartUtc <= now && b.EndUtc >= now)
+					.ToList();
+
+				// Only the single-leg Match-Result boost changes the displayed 1X2 odds.
+				// (accumulator / market-targeted boosts never touch 1X2)
+				var activeBoostEntity = activeAllBoosts
+					.FirstOrDefault(b => b.Market == MatchFixer.Common.Enums.BettingMarket.MatchResult
+						&& b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg);
+
+				// The admin Boost column reflects ANY running promo (multi / extra-market too) so it
+				// shows as live and can't be stacked on. Prefer the 1X2 boost for the stop/odds link.
+				var primaryBoost = activeBoostEntity
+					?? activeAllBoosts.OrderByDescending(b => b.EndUtc).FirstOrDefault();
 
 				var favoriteTeams = new List<string>();
 
@@ -278,15 +327,16 @@ namespace MatchFixer.Core.Services
 					ActiveBoost = activeBoostEntity,
 					BoostEndUtc = activeBoostEntity?.EndUtc,
 
-					BoostActive = activeBoostEntity != null ? new BoostViewModel
+					BoostActive = primaryBoost != null ? new BoostViewModel
 					{
-						Id = activeBoostEntity.Id,
-						BoostValue = activeBoostEntity.BoostValue,
-						StartUtc = activeBoostEntity.StartUtc,
-						EndUtc = activeBoostEntity.EndUtc,
-						MaxStakePerBet = activeBoostEntity.MaxStakePerBet,
-						MaxUsesPerUser = activeBoostEntity.MaxUsesPerUser,
-						Note = activeBoostEntity.Note
+						Id = primaryBoost.Id,
+						BoostValue = primaryBoost.BoostValue,
+						StartUtc = primaryBoost.StartUtc,
+						EndUtc = primaryBoost.EndUtc,
+						MaxStakePerBet = primaryBoost.MaxStakePerBet,
+						MaxUsesPerUser = primaryBoost.MaxUsesPerUser,
+						Note = primaryBoost.Note,
+						Label = BuildBoostLabel(primaryBoost)
 					} : null,
 
 					HomeTeamLogoUrl = e.HomeTeam.LogoUrl,
@@ -705,6 +755,24 @@ namespace MatchFixer.Core.Services
 		private static readonly decimal MinMarketOdds = (decimal)MatchFixer.Common.GeneralConstants.MatchEventValidation.OddsMinValue;
 		private static readonly decimal MaxMarketOdds = (decimal)MatchFixer.Common.GeneralConstants.MatchEventValidation.OddsMaxValue;
 
+		private static string FriendlyMarketName(BettingMarket market) => market switch
+		{
+			BettingMarket.OverUnderGoals => "Over / Under",
+			BettingMarket.BothTeamsToScore => "Both Teams To Score",
+			BettingMarket.DoubleChance => "Double Chance",
+			_ => market.ToString()
+		};
+
+		private static string BuildBoostLabel(MatchFixer.Infrastructure.Entities.OddsBoost b)
+		{
+			var prefix = b.Application == MatchFixer.Common.Enums.BoostApplication.Accumulator
+				? "Multi"
+				: b.Market != BettingMarket.MatchResult
+					? FriendlyMarketName(b.Market)
+					: "1X2";
+			return $"{prefix} +{b.BoostValue:0.##}";
+		}
+
 		/// <summary>Maps a selection code ("Over", "yes", "1X"...) to its market and canonical code.</summary>
 		private static bool TryGetMarketOfSelection(string? selection, out BettingMarket market, out string code)
 		{
@@ -1031,17 +1099,46 @@ namespace MatchFixer.Core.Services
 				})
 				.ToDictionaryAsync(x => x.Id, x => x);
 
-			// Extra markets (Over/Under, BTTS, Double Chance)
+			// Extra markets (Over/Under, BTTS, Double Chance) — base prices
 			var marketOdds = await _dbContext.MatchOdds
 				.AsNoTracking()
 				.Where(o => matchIds.Contains(o.MatchEventId))
-				.Select(o => new { o.MatchEventId, o.Selection, o.Odds })
+				.Select(o => new { o.MatchEventId, o.Selection, o.Market, o.Odds })
 				.ToListAsync();
 
 			foreach (var o in marketOdds)
 			{
 				if (result.TryGetValue(o.MatchEventId, out var dto))
 					dto.MarketOdds[o.Selection] = o.Odds;
+			}
+
+			// Active single-leg boosts on the extra markets → so the poller keeps the boosted
+			// price instead of reverting it to base.
+			var activeMarketBoosts = await _dbContext.OddsBoosts
+				.AsNoTracking()
+				.Where(b => matchIds.Contains(b.MatchEventId)
+						 && b.IsActive && b.StartUtc <= now && b.EndUtc >= now
+						 && b.Application == MatchFixer.Common.Enums.BoostApplication.SingleLeg
+						 && b.Market != MatchFixer.Common.Enums.BettingMarket.MatchResult)
+				.Select(b => new { b.MatchEventId, b.Market, b.Selection, b.BoostValue })
+				.ToListAsync();
+
+			foreach (var b in activeMarketBoosts)
+			{
+				if (!result.TryGetValue(b.MatchEventId, out var dto)) continue;
+
+				// A boost with no Selection covers every selection of its market.
+				var codes = b.Selection != null
+					? new[] { b.Selection }
+					: marketOdds.Where(o => o.MatchEventId == b.MatchEventId && o.Market == b.Market)
+								.Select(o => o.Selection);
+
+				foreach (var code in codes)
+				{
+					if (code == null) continue;
+					if (!dto.MarketBoosts.TryGetValue(code, out var cur) || b.BoostValue > cur)
+						dto.MarketBoosts[code] = b.BoostValue;
+				}
 			}
 
 			return result;
