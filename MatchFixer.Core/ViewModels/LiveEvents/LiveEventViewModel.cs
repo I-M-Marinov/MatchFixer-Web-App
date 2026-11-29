@@ -30,6 +30,17 @@ namespace MatchFixer.Core.ViewModels.LiveEvents
 		public decimal? MultiBoostValue { get; set; }
 		public DateTime? MultiBoostEndUtc { get; set; }
 		public bool HasMultiBoost => MultiBoostValue.HasValue;
+		// Which market/pick the multi boost targets, so the slip only grows matching legs.
+		public string? MultiBoostMarket { get; set; }
+		public string? MultiBoostPick { get; set; }
+
+		// Active single-leg boosts on the EXTRA markets (Over/Under, BTTS, Double Chance),
+		// keyed by selection code (e.g. "12", "Over", "Yes") → boost value. Lets the card
+		// back show the boosted price and the card flag that an extra market is boosted.
+		public Dictionary<string, decimal> MarketBoosts { get; set; } = new();
+		public bool HasMarketBoost => MarketBoosts.Count > 0;
+		public decimal? MarketBoostTopValue => HasMarketBoost ? MarketBoosts.Values.Max() : (decimal?)null;
+		public string? MarketBoostLabel { get; set; }
 
 		public string? HomeTeamLogoUrl { get; set; } // API
 		public string? AwayTeamLogoUrl { get; set; } // API
