@@ -164,6 +164,36 @@
 .market-btn.market-odds-up { animation: market-flash-up 1.2s ease; }
 .market-btn.market-odds-down { animation: market-flash-down 1.2s ease; }
 
+/* Boosted extra-market selection: reuse the card's gold boost look — dark base kept for
+   readability, with a gold border + pulsing gold glow. Base struck through, boosted gold. */
+.market-btn-boosted {
+    background: linear-gradient(180deg, #1f4a63, #123047) !important;
+    border: 2px solid gold !important;
+    box-shadow: 0 0 10px rgba(255, 215, 0, 0.75);
+    animation: marketBoostGlow 3s ease-in-out infinite;
+}
+.market-btn-boosted:hover:not(:disabled) {
+    background: linear-gradient(180deg, #276084, #16314a) !important;
+}
+@keyframes marketBoostGlow {
+    0%, 100% { box-shadow: 0 0 7px rgba(255, 215, 0, 0.5); }
+    50%      { box-shadow: 0 0 16px rgba(255, 215, 0, 0.95); }
+}
+.market-btn-odds-base {
+    display: inline-block;
+    margin-right: 0.3em;
+    font-size: 0.78em;
+    font-weight: 700;
+    color: #d7d7d7;
+    text-decoration: line-through;
+    text-shadow: 0 1px 1px #000;
+}
+.market-btn-odds-boosted {
+    color: #ffd300;
+    font-weight: 900;
+    text-shadow: 0 0 6px rgba(255, 215, 0, .5), 0 1px 1px #000;
+}
+
 @keyframes market-flash-up {
     0%, 100% { box-shadow: none; }
     30% { box-shadow: 0 0 0 3px #28a745; }

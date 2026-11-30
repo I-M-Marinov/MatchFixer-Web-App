@@ -504,6 +504,33 @@ body.live-events-no-scroll {
     z-index: 4;
 }
 
+/* Competition cards (UCL, Europa, etc.) have a logo top-left, so move the badge top-right. */
+.multi-boost-wrap--right {
+    left: auto;
+    right: 8px;
+}
+
+.multi-boost-wrap--right .multi-boost-reveal {
+    left: auto;
+    right: 0;
+}
+
+/* Competition / league-logo cards have a logo across the top, so drop the badge to the
+   bottom-right corner and open its preview upward. */
+.multi-boost-wrap--bottom-right {
+    top: auto;
+    left: auto;
+    bottom: 8px;
+    right: 8px;
+}
+
+.multi-boost-wrap--bottom-right .multi-boost-reveal {
+    top: auto;
+    bottom: calc(100% + 6px);
+    left: auto;
+    right: 0;
+}
+
 .multi-boost-badge {
     display: inline-flex;
     align-items: center;
@@ -529,6 +556,16 @@ body.live-events-no-scroll {
 }
 
 .multi-boost-badge .bi { font-size: 0.72rem; }
+
+/* Extra-market (Over/Under, BTTS, Double Chance) single-leg boost badge — gold, matching the
+   card's boost look and the boosted market buttons (and distinct from the purple multi badge). */
+.market-boost-badge {
+    background: linear-gradient(135deg, #e0a500, #ffd60a);
+    color: #2a1d00;
+    text-shadow: none;
+    cursor: default;
+}
+.market-boost-badge .bi { color: #2a1d00; }
 
 .multi-boost-reveal {
     position: absolute;
@@ -1206,13 +1243,15 @@ strong.leg-multi-boosted {
         drop-shadow(0 3px 8px rgba(0, 0, 0, 0.5));
 }
 
-.boosted-match-container-effects {
+.boosted-match-container-effects,
+.multi-boost-glow {
     position: relative;
     z-index: 1;
     border-radius: 5% 10%;
 }
 
-.boosted-match-container-effects::before {
+.boosted-match-container-effects::before,
+.multi-boost-glow::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -1231,7 +1270,8 @@ strong.leg-multi-boosted {
     z-index: -1;
 }
 
-.boosted-match-container-effects::after {
+.boosted-match-container-effects::after,
+.multi-boost-glow::after {
     content: '';
     position: absolute;
     top: 0;
@@ -1248,7 +1288,8 @@ strong.leg-multi-boosted {
     animation: boostedGlow 3s ease-in-out infinite;
 }
 
-.boosted-match-container-effects div div .odds-table {
+.boosted-match-container-effects div div .odds-table,
+.multi-boost-glow div div .odds-table {
     border: 2px solid gold;
     box-shadow: 0 0 12px rgba(255, 215, 0, 0.8);
     z-index: 2;
