@@ -345,7 +345,11 @@ function renderBetSlip() {
         // Effective leg odds: grown by the accumulator boost only while this is a 2+ leg multi.
         const legEff = window.legEffectiveOdds(bet, slipIsMulti);
         const legOdds = legEff.odds;
-        const legBoosted = legEff.boost > 0;
+        const multiBoosted = legEff.boost > 0;
+        // A single-leg boost on an extra market (e.g. Double Chance 12) is already baked into
+        // bet.odds — detect it from the card so the slip can show the leg as boosted too.
+        const marketBoosted = window.legHasMarketBoost(bet);
+        const legBoosted = multiBoosted || marketBoosted;
         totalOdds *= legOdds;
 
         const item = document.createElement("div");
@@ -576,7 +580,13 @@ async function fetchSlipLimits() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                Legs: betSlip.bets.map(b => ({ MatchId: b.matchId, Market: b.market || 'MatchResult' })),
+                Legs: betSlip.bets.map(b => ({
+                    MatchId: b.matchId,
+                    Market: b.market || 'MatchResult',
+                    // Extra-market legs send their selection code so the server can match the
+                    // boost that targets this exact pick (e.g. Double Chance "12").
+                    Selection: (b.market && b.market !== 'MatchResult') ? b.selectedOption : null
+                })),
                 TotalOdds: totalOdds
             })
         });
@@ -669,9 +679,31 @@ window.legEffectiveOdds = function (bet, isMulti) {
     let lb = 0;
     if (isMulti) {
         const card = document.querySelector('.event-card[data-match-id="' + bet.matchId + '"]');
-        lb = card ? (parseFloat(card.dataset.multiBoost || "0") || 0) : 0;
+        const val = card ? (parseFloat(card.dataset.multiBoost || "0") || 0) : 0;
+        if (val > 0) {
+            // The multi boost only grows legs the promo actually targets — its market,
+            // and its pick when one is set. Mirrors the server-side placement logic.
+            const boostMarket = (card.dataset.multiBoostMarket || "MatchResult");
+            const boostPick   = (card.dataset.multiBoostPick || "");
+            const legMarket   = (bet.market || "MatchResult");
+            const marketOk = legMarket === boostMarket;
+            const pickOk   = !boostPick || bet.selectedOption === boostPick;
+            if (marketOk && pickOk) lb = val;
+        }
     }
     return { odds: Number(bet.odds || 1) + lb, boost: lb };
+};
+
+// True when this leg is an extra-market selection with an active single-leg boost (read from
+// the event card), so the slip can render it as boosted. The boost is already in bet.odds.
+window.legHasMarketBoost = function (bet) {
+    if (!bet || !bet.market || bet.market === 'MatchResult') return false;
+    const card = document.querySelector('.event-card[data-match-id="' + bet.matchId + '"]');
+    if (!card || !card.dataset.marketBoostMap) return false;
+    try {
+        const map = JSON.parse(card.dataset.marketBoostMap);
+        return !!(map && map[bet.selectedOption] != null && Number(map[bet.selectedOption]) > 0);
+    } catch (e) { return false; }
 };
 
 // Slip total = product of each leg's EFFECTIVE odds (boost grows the matching leg, so the combined
