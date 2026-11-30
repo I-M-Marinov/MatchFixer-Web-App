@@ -91,15 +91,28 @@
 			     data-away-logo="@match.EffectiveAwayTeamLogo"
 			     data-no-draw="@(match.NoDraw ? "true" : "false")"
 			     data-multi-boost="@(match.HasMultiBoost ? match.MultiBoostValue!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")"
+			     data-multi-boost-market="@(match.HasMultiBoost ? (match.MultiBoostMarket ?? "MatchResult") : "")"
+			     data-multi-boost-pick="@(match.HasMultiBoost ? (match.MultiBoostPick ?? "") : "")"
+			     data-market-boost="@(match.HasMarketBoost ? "true" : "false")"
+			     data-market-boost-map="@(match.HasMarketBoost ? System.Text.Json.JsonSerializer.Serialize(match.MarketBoosts) : "")"
 			     data-home-odds="@match.HomeWinOdds.ToString(System.Globalization.CultureInfo.InvariantCulture)"
 			     data-draw-odds="@match.DrawOdds.ToString(System.Globalization.CultureInfo.InvariantCulture)"
 			     data-away-odds="@match.AwayWinOdds.ToString(System.Globalization.CultureInfo.InvariantCulture)"
 			     data-league="@match.LeagueName">
 
+			@{
+				// Competition, derby and league-icon cards show a logo across the top of the card,
+				// so the boost badge is moved to the bottom-right to avoid colliding with it.
+				var hasTopLogo = !string.IsNullOrWhiteSpace(match.CompetitionName)
+					|| match.IsDerby
+					|| GetLeagueIcon(match.LeagueName ?? "") != null;
+				var boostBadgePos = hasTopLogo ? "multi-boost-wrap--bottom-right" : "";
+			}
+
 			@if (match.HasMultiBoost)
 			{
 				var mb = match.MultiBoostValue!.Value;
-				<div class="multi-boost-wrap">
+				<div class="multi-boost-wrap @boostBadgePos">
 					<button type="button" class="multi-boost-badge" aria-expanded="false"
 					        title="Tap to preview the boosted odds. They apply when this match is in a 2+ leg accumulator.">
 						<i class="bi bi-lightning-charge-fill"></i>
@@ -115,16 +128,27 @@
 							}
 							<span class="mbr-opt"><em>Away</em><b>@((match.AwayWinOdds + mb).ToString("0.00"))</b></span>
 						</div>
-						<div class="mbr-note">Single bets pay the base odds above.</div>
+						<div class="mbr-note">Single bets pay the base odds below.</div>
 					</div>
+				</div>
+			}
+
+			@if (match.HasMarketBoost && !match.HasMultiBoost)
+			{
+				<div class="multi-boost-wrap market-boost-wrap @boostBadgePos">
+					<span class="multi-boost-badge market-boost-badge"
+					      title="@(match.MarketBoostLabel) boosted — open More to see the boosted price">
+						<i class="bi bi-lightning-charge-fill"></i>
+						<span>@(match.MarketBoostLabel) +@match.MarketBoostTopValue!.Value.ToString("0.##")</span>
+					</span>
 				</div>
 			}
 
 			<div class="live-event-card tw-card tw-shadow-sm tw-h-100 gap-2">
 			<div class="event-card-flip">
 			<div class="event-card-flip-inner">
-			<div class="event-card-face event-card-front card-body d-flex flex-column justify-content-around
-											@(match.ActiveBoost != null || match.HasMultiBoost
+			<div class="event-card-face event-card-front card-body @(match.HasMultiBoost ? "multi-boost-glow " : "")d-flex flex-column justify-content-around
+											@(match.ActiveBoost != null
 												? "boosted-match-container-effects"
 												: !string.IsNullOrWhiteSpace(match.CompetitionName)
 													? match.CompetitionName switch
@@ -510,10 +534,13 @@
 								@foreach (var opt in mg.Options)
 								{
 									var has = match.MarketOdds.TryGetValue(opt.Code, out var price);
-									var priceStr = has ? price.ToString("0.00", CultureInfo.InvariantCulture) : "";
+									var hasMarketBoost = has && match.MarketBoosts.TryGetValue(opt.Code, out var marketBoostVal);
+									var shownPrice = hasMarketBoost ? price + match.MarketBoosts[opt.Code] : price;
+									var priceStr = has ? shownPrice.ToString("0.00", CultureInfo.InvariantCulture) : "";
+									var basePriceStr = has ? price.ToString("0.00", CultureInfo.InvariantCulture) : "";
 
 									<button type="button"
-									        class="market-btn bet-trigger"
+									        class="market-btn bet-trigger @(hasMarketBoost ? "market-btn-boosted" : "")"
 									        data-match-id="@match.Id"
 									        data-home="@match.HomeTeam"
 									        data-away="@match.AwayTeam"
@@ -526,7 +553,17 @@
 									        data-odds="@priceStr"
 									        disabled="@(!has)">
 										<span class="market-btn-label">@opt.Label</span>
-										<span class="market-btn-odds">@(has ? priceStr : "–")</span>
+										@if (hasMarketBoost)
+										{
+											<span class="market-btn-odds">
+												<span class="market-btn-odds-base">@basePriceStr</span>
+												<span class="market-btn-odds-boosted">@priceStr</span>
+											</span>
+										}
+										else
+										{
+											<span class="market-btn-odds">@(has ? priceStr : "–")</span>
+										}
 									</button>
 								}
 							</div>
@@ -693,7 +730,7 @@
 	}
 
 	// Apply fresh extra-market prices (keyed by selection code) to a card's back
-	function updateMarketButtons(card, marketOdds) {
+	function updateMarketButtons(card, marketOdds, marketBoosts) {
 		if (!card || !marketOdds) return;
 
 		const started = card.dataset.kickoff && new Date(card.dataset.kickoff).getTime() <= Date.now();
@@ -707,17 +744,31 @@
 			if (raw === undefined || raw === null) {
 				btn.dataset.odds = '';
 				btn.disabled = true;
+				btn.classList.remove('market-btn-boosted');
 				if (oddsEl) oddsEl.textContent = '–';
 				return;
 			}
 
-			const newOdds = Number(raw);
+			const base = Number(raw);
+			const boost = marketBoosts && marketBoosts[code] != null ? Number(marketBoosts[code]) : 0;
+			const newOdds = base + boost;
 			const oldOdds = parseFloat(btn.dataset.odds);
 
 			btn.dataset.odds = newOdds.toFixed(2);
 			btn.disabled = started || postponed;
 
-			if (oddsEl) oddsEl.textContent = newOdds.toFixed(2);
+			if (oddsEl) {
+				if (boost > 0) {
+					// Keep the boosted look: base struck through + boosted price highlighted.
+					btn.classList.add('market-btn-boosted');
+					oddsEl.innerHTML =
+						'<span class="market-btn-odds-base">' + base.toFixed(2) + '</span>' +
+						'<span class="market-btn-odds-boosted">' + newOdds.toFixed(2) + '</span>';
+				} else {
+					btn.classList.remove('market-btn-boosted');
+					oddsEl.textContent = newOdds.toFixed(2);
+				}
+			}
 
 			if (!isNaN(oldOdds) && oldOdds !== newOdds) {
 				btn.classList.remove('market-odds-up', 'market-odds-down');
@@ -1053,9 +1104,11 @@
 						matches = true;
 
 					} else if (selected === 'boosted') {
-						// Boosted
+						// Boosted — 1X2 boosts, multi (accumulator) promos and extra-market boosts all qualify
+						const isMultiBoost = !!(card.dataset.multiBoost && card.dataset.multiBoost !== "");
+						const isMarketBoost = card.dataset.marketBoost === "true";
 						matches =
-							card.dataset.hasBoost === "true" &&
+							(card.dataset.hasBoost === "true" || isMultiBoost || isMarketBoost) &&
 							card.dataset.postponed !== "true";
 
 					} else if (selected === 'postponed') {
@@ -1206,7 +1259,7 @@
 
 			// Extra markets on the card back (only sent when the 1X2 prices / No Draw were edited)
 			if (update.marketOdds) {
-				updateMarketButtons(card, update.marketOdds);
+				updateMarketButtons(card, update.marketOdds, update.marketBoosts);
 			}
 
 			// Handle NoDraw flag change in real-time
@@ -1648,7 +1701,9 @@
 
 		const boostBtn = container.querySelector('button[data-date="boosted"]');
 		const hasBoostedCards =
-			document.querySelector('.event-card[data-has-boost="true"]') !== null;
+			document.querySelector('.event-card[data-has-boost="true"]') !== null ||
+			document.querySelector('.event-card[data-multi-boost]:not([data-multi-boost=""])') !== null ||
+			document.querySelector('.event-card[data-market-boost="true"]') !== null;
 
 		// If NO boosted cards left - remove the pill
 		if (!hasBoostedCards && boostBtn) {
