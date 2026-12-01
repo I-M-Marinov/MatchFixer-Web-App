@@ -167,8 +167,14 @@
 						newOdds = hasBoost && oddsData.EffectiveAwayOdds != null ? oddsData.EffectiveAwayOdds : oddsData.AwayOdds;
 						break;
 					default:
-						// Extra markets (Over/Under, BTTS, Double Chance) — keyed by selection code
-						newOdds = oddsData.MarketOdds ? oddsData.MarketOdds[selectedOption] : undefined;
+						// Extra markets (Over/Under, BTTS, Double Chance) — keyed by selection code.
+						// Keep any active single-leg boost on the selection (base + boost).
+						const baseMarket = oddsData.MarketOdds ? oddsData.MarketOdds[selectedOption] : undefined;
+						const marketBoostMap = oddsData.MarketBoosts || oddsData.marketBoosts;
+						const marketBoostVal = (marketBoostMap && marketBoostMap[selectedOption] != null)
+							? Number(marketBoostMap[selectedOption]) : 0;
+						newOdds = baseMarket !== undefined && baseMarket !== null
+							? Number(baseMarket) + marketBoostVal : undefined;
 						break;
 				}
 
