@@ -182,9 +182,14 @@ namespace MatchFixer.Core.Services
 
 		private static bool RuleMatchesScope(AutoPromoRule r, MatchEvent ev)
 		{
+			// The League dropdown is populated with both domestic leagues AND competition
+			// names (e.g. "UEFA Champions League"), so a League filter must match either a
+			// team's league OR the event's competition — otherwise a competition picked in
+			// the League box could never match any event.
 			if (!string.IsNullOrWhiteSpace(r.LeagueName) &&
 				!string.Equals(ev.HomeTeam?.LeagueName, r.LeagueName, StringComparison.OrdinalIgnoreCase) &&
-				!string.Equals(ev.AwayTeam?.LeagueName, r.LeagueName, StringComparison.OrdinalIgnoreCase))
+				!string.Equals(ev.AwayTeam?.LeagueName, r.LeagueName, StringComparison.OrdinalIgnoreCase) &&
+				!string.Equals(ev.CompetitionName, r.LeagueName, StringComparison.OrdinalIgnoreCase))
 				return false;
 
 			if (!string.IsNullOrWhiteSpace(r.CompetitionName) &&
