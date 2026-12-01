@@ -72,12 +72,27 @@ namespace MatchFixer.Core.Services
 			{
 				var db = scope.ServiceProvider.GetRequiredService<MatchFixerDbContext>();
 
+				var enabledRules = await db.AutoPromoRules.AsNoTracking()
+					.Where(r => r.IsEnabled)
+					.Select(r => new { r.KickoffWithinMinutes })
+					.ToListAsync(ct);
+
 				// Skip the sweep entirely if there are no enabled rules.
-				if (!await db.AutoPromoRules.AsNoTracking().AnyAsync(r => r.IsEnabled, ct))
+				if (enabledRules.Count == 0)
 					return;
 
+				// A rule can target events far out (e.g. "fire ≤ 11 days to kickoff"). The sweep
+				// must look at least that far ahead, or those events are never evaluated. Extend
+				// the configured horizon to cover the longest kickoff window in play, capped at 14 days.
+				var maxKickoffHours = enabledRules
+					.Where(r => r.KickoffWithinMinutes.HasValue)
+					.Select(r => (int)Math.Ceiling(r.KickoffWithinMinutes!.Value / 60.0))
+					.DefaultIfEmpty(0)
+					.Max();
+				var effectiveHorizonHours = Math.Min(24 * 14, Math.Max(horizonHours, maxKickoffHours));
+
 				var now = DateTime.UtcNow;
-				var until = now + TimeSpan.FromHours(horizonHours);
+				var until = now + TimeSpan.FromHours(effectiveHorizonHours);
 
 				eventIds = await db.MatchEvents
 					.AsNoTracking()
