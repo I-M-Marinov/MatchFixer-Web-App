@@ -9,6 +9,8 @@
 		public decimal? MaxStakePerBet { get; set; }
 		public int? MaxUsesPerUser { get; set; }
 		public string? Note { get; set; }
+		// Short label describing the promo kind, e.g. "Multi +0.25", "Double Chance +0.15", "1X2 +0.20".
+		public string? Label { get; set; }
 	}
 
 }
