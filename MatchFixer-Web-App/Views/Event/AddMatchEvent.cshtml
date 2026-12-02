@@ -577,6 +577,11 @@
 									{
 										<div class="d-flex flex-column align-items-center gap-1">
 
+											@if (!string.IsNullOrEmpty(ev.BoostActive.Label))
+											{
+												<span class="badge bg-warning text-dark fw-bold">@ev.BoostActive.Label</span>
+											}
+
 											<button type="button"
 											        class="btn btn-sm btn-outline-danger stop-boost-btn"
 											        data-boost-id="@ev.BoostActive.Id">
@@ -2507,9 +2512,15 @@
 					return;
 				}
 
-				const minutes = Math.floor(diff / 1000 / 60);
-				const seconds = Math.floor((diff / 1000) % 60);
-				countdownEl.textContent = `${minutes}m ${seconds}s`;
+				const total = Math.floor(diff / 1000);
+				const d = Math.floor(total / 86400);
+				const h = Math.floor((total % 86400) / 3600);
+				const m = Math.floor((total % 3600) / 60);
+				const s = total % 60;
+				// Far out: days/hours; within an hour: the familiar m/s ticker.
+				countdownEl.textContent = d > 0 ? `${d}d ${h}h`
+					: h > 0 ? `${h}h ${m}m`
+					: `${m}m ${s}s`;
 			}
 
 			update();
