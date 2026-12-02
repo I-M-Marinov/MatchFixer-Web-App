@@ -140,8 +140,8 @@ namespace MatchFixer.Core.Services
 
 			// Odds-boost promos override every limit above: a slip with a capped promo pick
 			// can only take the promo's max stake (lowest one when the slip has several promos).
-			result.PromoMaxStake = await GetPromoMaxStakeAsync(
-				legs.Where(l => l.Market == BettingMarket.MatchResult).Select(l => l.MatchId).Distinct().ToList(), ct);
+			// Considers every leg — Match Result and extra markets (Over/Under, BTTS, Double Chance).
+			result.PromoMaxStake = await GetPromoMaxStakeAsync(legs, ct);
 
 			if (result.PromoMaxStake.HasValue)
 				result.EffectiveMaxStake = result.PromoMaxStake;
@@ -150,29 +150,47 @@ namespace MatchFixer.Core.Services
 		}
 
 		/// <summary>
-		/// Lowest max stake among the boosts the slip's Match Result picks get. Picks the boost the same way as
-		/// OddsBoostService.GetEffectiveOddsAsync (running now, highest boost first), so it matches the boosted odds.
-		/// Boosts only apply to Match Result picks.
+		/// Lowest max stake among the boosts the slip's picks get — Match Result and extra markets.
+		/// For each leg, picks the single-leg boost that targets its market/selection the same way as
+		/// bet placement / GetEffectiveOddsAsync (running now, highest boost first), so it matches the
+		/// boosted odds. Returns the lowest cap across all boosted legs.
 		/// </summary>
-		private async Task<decimal?> GetPromoMaxStakeAsync(List<Guid> matchIds, CancellationToken ct)
+		private async Task<decimal?> GetPromoMaxStakeAsync(IReadOnlyCollection<SlipLeg> legs, CancellationToken ct)
 		{
-			if (matchIds.Count == 0)
+			if (legs.Count == 0)
 				return null;
 
 			var now = DateTime.UtcNow;
+			var matchIds = legs.Select(l => l.MatchId).Distinct().ToList();
+			// Accumulator boosts only apply inside a 2+ leg multi.
+			var isMulti = legs.Count >= 2;
 
 			var boosts = await _db.OddsBoosts
 				.AsNoTracking()
 				.Where(b => matchIds.Contains(b.MatchEventId) && b.StartUtc <= now && b.EndUtc > now)
-				.Select(b => new { b.MatchEventId, b.BoostValue, b.StartUtc, b.MaxStakePerBet })
+				.Select(b => new { b.MatchEventId, b.Market, b.Selection, b.Application, b.BoostValue, b.StartUtc, b.MaxStakePerBet })
 				.ToListAsync(ct);
 
-			var caps = boosts
-				.GroupBy(b => b.MatchEventId)
-				.Select(g => g.OrderByDescending(b => b.BoostValue).ThenBy(b => b.StartUtc).First().MaxStakePerBet)
-				.Where(cap => cap.HasValue)
-				.Select(cap => cap!.Value)
-				.ToList();
+			var caps = new List<decimal>();
+
+			foreach (var leg in legs)
+			{
+				// The boost that applies to this exact leg: same match, same market, and either the
+				// whole market (no Selection) or the leg's selection. Single-leg boosts always apply;
+				// accumulator boosts only when the slip is a 2+ leg multi.
+				var applied = boosts
+					.Where(b => b.MatchEventId == leg.MatchId
+							 && b.Market == leg.Market
+							 && (b.Selection == null || b.Selection == leg.Selection)
+							 && (b.Application == BoostApplication.SingleLeg
+								 || (b.Application == BoostApplication.Accumulator && isMulti)))
+					.OrderByDescending(b => b.BoostValue)
+					.ThenBy(b => b.StartUtc)
+					.FirstOrDefault();
+
+				if (applied?.MaxStakePerBet is decimal cap)
+					caps.Add(cap);
+			}
 
 			return caps.Count > 0 ? caps.Min() : null;
 		}
