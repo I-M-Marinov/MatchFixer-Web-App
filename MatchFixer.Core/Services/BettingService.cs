@@ -330,7 +330,7 @@ public class BettingService : IBettingService
 		// Stake / win limits (admin Limits page): league x legs, averaged across the slip's leagues
 		var slipOdds = betSlip.Bets.Aggregate(1m, (acc, b) => acc * b.Odds);
 		var limits = await _limits.GetSlipLimitsAsync(
-			betSlip.Bets.Select(b => new SlipLeg(b.MatchEventId, b.Market)).ToList(), slipOdds, ct);
+			betSlip.Bets.Select(b => new SlipLeg(b.MatchEventId, b.Market, b.Selection)).ToList(), slipOdds, ct);
 
 		// A capped odds-boost promo on the slip overrides the league limits and max win
 		if (limits.EffectiveMaxStake.HasValue && betSlipDto.Amount > limits.EffectiveMaxStake.Value)
