@@ -3,7 +3,7 @@ using MatchFixer.Common.Enums;
 namespace MatchFixer.Core.DTOs.Limits
 {
 	/// <summary>One leg of a slip, as needed to work out its limits.</summary>
-	public record SlipLeg(Guid MatchId, BettingMarket Market);
+	public record SlipLeg(Guid MatchId, BettingMarket Market, string? Selection = null);
 
 	/// <summary>Limits that apply to a slip (null = no limit).</summary>
 	public class SlipLimitsDto
